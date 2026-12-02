@@ -4,58 +4,99 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#0f1419">
-<title>SAC Mobile Scope — P0 Link Test</title>
+<title>SAC Mobile Scope</title>
 <style>
 :root{--bg:#0f1419;--card:#182029;--line:#2a3542;--tx:#e6edf3;--dim:#8b98a5;--ok:#3fb950;--bad:#f85149;--warn:#d29922;--acc:#58a6ff}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Noto Sans KR",sans-serif;padding:14px;max-width:560px;margin:auto}
-h1{font-size:17px;margin:2px 0 2px}
-.sub{color:var(--dim);font-size:12px;margin-bottom:12px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
-.row{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:14px}
-.row span:first-child{color:var(--dim)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0 auto;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Noto Sans KR",sans-serif;padding:12px;max-width:560px}
+.top{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.top h1{font-size:16px;margin:0;flex:1;white-space:nowrap}
+.top h1 small{color:var(--dim);font-weight:400;font-size:11px;margin-left:4px}
+.pill{font-size:12px;padding:4px 10px;border-radius:99px;background:#222c38;color:var(--dim);white-space:nowrap}
+.pill.arm{background:#12331c;color:var(--ok)}.pill.busy{background:#3a2f12;color:var(--warn)}.pill.bad{background:#3d1a1a;color:var(--bad)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px}
+button{font:inherit;border:0;border-radius:12px;background:var(--acc);color:#04121f;font-weight:600}
+#btConn{width:100%;padding:16px;font-size:17px;margin-bottom:10px}
+#btConn:disabled{background:#2a3542;color:#66727f}
+#btDisc{background:transparent;border:1px solid var(--line);color:var(--dim);font-size:12px;padding:4px 10px;font-weight:500}
+#cv{width:100%;height:250px;display:block;border-radius:8px;background:#0b1015;touch-action:manipulation}
+.title{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin:0 2px 6px}
+.mets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.met{background:#111820;border-radius:10px;padding:8px 4px;text-align:center}
+.met b{display:block;font-size:24px;line-height:1.15;font-variant-numeric:tabular-nums}
+.met span{font-size:11px;color:var(--dim)}
+.msg{font-size:13px;margin-top:8px;color:var(--warn);min-height:0}
+.msg:empty{display:none}
+.thumbs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.th{background:#111820;border:1px solid transparent;border-radius:8px;padding:3px;text-align:center;font-size:10px;color:var(--dim)}
+.th.sel{border-color:var(--acc);color:var(--tx)}
+.th canvas{width:100%;height:34px;display:block}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chip{background:#222c38;color:var(--dim);font-size:13px;font-weight:500;padding:8px 12px;border-radius:99px}
+.chip.on{background:#16324f;color:var(--acc)}
+details{font-size:13px}
+summary{color:var(--dim);padding:2px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0}
+.row>span:first-child{color:var(--dim)}
+select,input{font:inherit;background:#111820;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+input[type=number]{width:84px;text-align:right}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
-button{width:100%;padding:16px;border:0;border-radius:12px;font-size:17px;font-weight:600;background:var(--acc);color:#04121f;margin-bottom:10px}
-button:disabled{background:#2a3542;color:#66727f}
-button.stop{background:var(--bad);color:#fff}
-canvas{width:100%;height:150px;display:block;background:#0b1015;border-radius:8px}
-.big{font-size:22px;font-weight:700;text-align:center;padding:6px 0}
-pre{margin:0;font:11px/1.4 ui-monospace,Menlo,monospace;color:var(--dim);white-space:pre-wrap;word-break:break-all;max-height:180px;overflow:auto}
-.small{background:transparent;border:1px solid var(--line);color:var(--dim);font-size:13px;padding:8px;font-weight:500;margin:8px 0 0}
+pre{margin:6px 0 0;font:11px/1.4 ui-monospace,Menlo,monospace;color:var(--dim);white-space:pre-wrap;word-break:break-all;max-height:160px;overflow:auto}
+.small{background:transparent;border:1px solid var(--line);color:var(--dim);font-size:12px;padding:6px 10px;font-weight:500;margin-top:6px}
 </style>
 </head>
 <body>
-<h1>SAC Mobile Scope</h1>
-<div class="sub">P0 Link Test · v0.0.2 — 연결 · PING · 스트림 무결성 확인</div>
-
-<div class="card" id="env"></div>
+<div class="top">
+  <h1>SAC Mobile Scope <small id="ver"></small></h1>
+  <span class="pill" id="state">연결 안 됨</span>
+  <button id="btDisc" hidden>해제</button>
+</div>
 
 <button id="btConn">SAC Board 연결</button>
-<div class="card">
-  <div class="row"><span>포트</span><span id="vPort">—</span></div>
-  <div class="row"><span>펌웨어</span><span id="vFw">—</span></div>
-  <div class="row"><span>상태</span><span id="vState">연결 안 됨</span></div>
-</div>
-
-<button id="btTest" disabled>스트림 시험 (10 s)</button>
-<div class="card">
-  <canvas id="cv" width="1040" height="300"></canvas>
-  <div class="row"><span>샘플 속도 (기대 3333 /s)</span><span id="vRate">—</span></div>
-  <div class="row"><span>수신 샘플</span><span id="vN">—</span></div>
-  <div class="row"><span>유실 샘플</span><span id="vLost">—</span></div>
-  <div class="row"><span>CRC 오류</span><span id="vCrc">—</span></div>
-  <div class="row"><span>센서 플래그 (OVR)</span><span id="vFlag">—</span></div>
-  <div class="row"><span>p-p (주축, 최근 0.3 s)</span><span id="vPp">—</span></div>
-  <div class="big" id="vVerdict"></div>
-</div>
 
 <div class="card">
-  <pre id="log"></pre>
-  <button class="small" id="btCopy">로그 복사</button>
+  <div class="title"><span id="wTitle">파형</span><span id="wInfo"></span></div>
+  <canvas id="cv"></canvas>
+  <div class="mets">
+    <div class="met"><b id="mPp">—</b><span>p-p (g)</span></div>
+    <div class="met"><b id="mHz">—</b><span>Freq (Hz)</span></div>
+    <div class="met"><b id="mSt">—</b><span>Settling −20 dB (ms)</span></div>
+  </div>
+  <div class="msg" id="msg"></div>
+</div>
+
+<div class="chips">
+  <button class="chip" id="cWin"></button>
+  <button class="chip" id="cOv">Overlay</button>
+  <button class="chip" id="cLvl">레벨 다시 잡기</button>
+  <button class="chip" id="cClr">지우기</button>
+</div>
+
+<div class="card"><div class="thumbs" id="thumbs"></div></div>
+
+<div class="card">
+  <details id="dSet"><summary>설정</summary>
+    <div class="row"><span>Trigger level</span><span><select id="sLvMode"><option value="auto">Auto (잡음 × 6)</option><option value="man">Manual</option></select> <input id="sLv" type="number" step="0.01" min="0.01" max="16" inputmode="decimal"> g</span></div>
+    <div class="row"><span>Trigger / 주축</span><select id="sAx"><option value="auto">Auto</option><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select></div>
+    <div class="row"><span>현재 레벨 · 범위</span><span id="vLvl">—</span></div>
+  </details>
+</div>
+<div class="card">
+  <details id="dLink"><summary>링크 상태</summary>
+    <div id="env"></div>
+    <div class="row"><span>포트</span><span id="vPort">—</span></div>
+    <div class="row"><span>펌웨어</span><span id="vFw">—</span></div>
+    <div class="row"><span>샘플 속도 (기대 3333 /s)</span><span id="vRate">—</span></div>
+    <div class="row"><span>유실 샘플 · CRC 오류</span><span id="vLost">—</span></div>
+    <div class="row"><span>캡처 · 버림</span><span id="vCnt">—</span></div>
+    <pre id="log"></pre>
+    <button class="small" id="btCopy">로그 복사</button>
+  </details>
 </div>
 
 <script id="core">
 /* ---------- protocol: HapTune Studio v0.52.3 과 같은 프레임 ---------- */
+const VERSION="0.1.0";
 const SOP=0xAE,BOARD=0x03;
 const CRC_TBL=(()=>{const t=new Uint16Array(256);for(let i=0;i<256;i++){let c=i<<8;for(let b=0;b<8;b++)c=(c&0x8000)?((c<<1)^0x1021)&0xFFFF:(c<<1)&0xFFFF;t[i]=c;}return t;})();
 function crc16(buf,start,end){let c=0xFFFF;for(let i=start;i<end;i++)c=((c<<8)&0xFFFF)^CRC_TBL[((c>>8)^buf[i])&0xFF];return c;}
@@ -87,27 +128,13 @@ class Parser{
   }
 }
 const C={PING:0x01,STATUS:0x20,ACC_START:0x50,ACC_STOP:0x51,ACC_DATA:0x52,ACC_STATE:0x53,NACK:0x7F};
-const ACC_FS=26667/8,MGL=[0.061,0.122,0.244,0.488],RNG_G=[2,4,8,16];
+const ACC_FS=26667/8,MGL=[0.061,0.122,0.244,0.488],RNG_G=[2,4,8,16],F_OVR=1,F_CLIP=2;
 /* ACC_DATA: [.,.,range,flags,cnt u32 BE, n x (x,y,z int16 LE)] */
 function decodeAcc(p){
   const range=p[2]&3,flags=p[3],cnt=((p[4]<<24)|(p[5]<<16)|(p[6]<<8)|p[7])>>>0,n=Math.floor((p.length-8)/6),k=MGL[range]/1000;
   const x=new Float32Array(n),y=new Float32Array(n),z=new Float32Array(n);
   for(let i=0;i<n;i++){const o=8+i*6;x[i]=((p[o]|(p[o+1]<<8))<<16>>16)*k;y[i]=((p[o+2]|(p[o+3]<<8))<<16>>16)*k;z[i]=((p[o+4]|(p[o+5]<<8))<<16>>16)*k;}
   return {range,flags,cnt,n,x,y,z};
-}
-/* 스트림 무결성: 샘플 카운터가 이어지는지 본다 */
-class StreamStat{
-  constructor(){this.reset();}
-  reset(){this.n=0;this.frames=0;this.lost=0;this.gaps=0;this.flags=0;this.next=null;}
-  add(d){this.frames++;if(this.next!==null&&d.cnt!==this.next){const j=(d.cnt-this.next)>>>0;if(j<0x80000000){this.lost+=j;this.gaps++;}}
-    this.next=(d.cnt+d.n)>>>0;this.n+=d.n;this.flags|=d.flags;}
-}
-function verdict(st,crc,sec){
-  const rate=st.n/sec,dev=Math.abs(rate-ACC_FS)/ACC_FS;
-  if(st.n===0)return {ok:false,txt:"FAIL — 데이터 없음"};
-  if(st.lost||crc)return {ok:false,txt:"FAIL — 유실 "+st.lost+" · CRC "+crc};
-  if(dev>0.03)return {ok:false,txt:"FAIL — 샘플 속도 "+rate.toFixed(0)+" /s"};
-  return {ok:true,txt:"PASS"};
 }
 /* ---------- CP210x over WebUSB (안드로이드 Chrome 의 Web Serial 은 USB 시리얼을 나열하지 않는다) ----------
  * Silicon Labs AN571 의 벤더 요청: IFC_ENABLE 0x00 · SET_LINE_CTL 0x03 · SET_MHS 0x07 · PURGE 0x12 · GET/SET_BAUDRATE 0x1D/0x1E */
@@ -136,26 +163,61 @@ class Cp210x{
   write(f){return this.dev.transferOut(this.epOut,f);}
   async close(){try{await this.ctl(0x00,0x0000);}catch(e){}try{await this.dev.releaseInterface(this.ifn);}catch(e){}try{await this.dev.close();}catch(e){}}
 }
-if(typeof module!=="undefined")module.exports={buildFrame,Parser,crc16,C,decodeAcc,StreamStat,verdict,ACC_FS,Cp210x};
+/* ---------- 샷 분석 ----------
+ * 정착은 HapTune 센서 스코프의 자동 정착과 같은 식: 0 점 = 창 끝 15 % 의 평균, t = 0(트리거)부터 |편차| 피크를 잡고,
+ * 피크의 −20 dB 를 마지막으로 넘는 샘플 바로 뒤까지의 시간. 주축 Auto = 피크가 가장 큰 축.
+ * 주파수는 t = 0 이후 구간의 스펙트럼 피크(Hann 창)다 — PC 스코프는 커서로 재므로 이 값은 PC 에 없는 지표다. */
+const SETTLE_DB=20;
+function domFreq(d,a,b,fs){
+  const N=b-a;if(N<32)return 0;
+  const F0=20,F1=1000,DF=2,P=[];let bi=0;
+  const h=new Float32Array(N);for(let i=0;i<N;i++)h[i]=d[a+i]*(0.5-0.5*Math.cos(2*Math.PI*i/(N-1)));
+  for(let f=F0;f<=F1;f+=DF){const w=2*Math.PI*f/fs,cw=Math.cos(w),sw=Math.sin(w);let c=1,s=0,re=0,im=0;
+    for(let i=0;i<N;i++){re+=h[i]*c;im-=h[i]*s;const c2=c*cw-s*sw;s=s*cw+c*sw;c=c2;}
+    const p=re*re+im*im;P.push(p);if(p>P[bi])bi=P.length-1;}
+  if(P[bi]<=0)return 0;
+  let dl=0;if(bi>0&&bi<P.length-1){const l=Math.log(P[bi-1]+1e-30),m=Math.log(P[bi]),r=Math.log(P[bi+1]+1e-30),q=l-2*m+r;if(q<0)dl=0.5*(l-r)/q;}
+  return F0+DF*(bi+dl);
+}
+function analyze(w,cross,fs,fixAx){
+  const n=w.x.length,tail=Math.max(3,Math.floor(n*0.15)),i0=Math.max(0,Math.min(n-1,Math.floor(cross))),ks=["x","y","z"],base={};
+  for(const k of ks){let s=0;for(let i=n-tail;i<n;i++)s+=w[k][i];base[k]=s/tail;}
+  let ax=fixAx||null;
+  if(!ax){let best=-1;for(const k of ks){let m=0;for(let i=i0;i<n;i++){const q=Math.abs(w[k][i]-base[k]);if(q>m)m=q;}if(m>best){best=m;ax=k;}}}
+  const d=new Float32Array(n);let lo=1e9,hi=-1e9,pk=0;
+  for(let i=0;i<n;i++){const v=w[ax][i]-base[ax];d[i]=v;if(v<lo)lo=v;if(v>hi)hi=v;if(i>=i0&&Math.abs(v)>pk)pk=Math.abs(v);}
+  const thr=pk*Math.pow(10,-SETTLE_DB/20);
+  let last=-1;for(let i=n-1;i>=i0;i--)if(Math.abs(d[i])>thr){last=i;break;}
+  const warn=last>=n-tail,settleMs=last<0?0:(Math.min(n-1,last+1)-cross)/fs*1000;
+  return {ax,d,pp:hi-lo,pk,thr,settleMs,warn,freq:domFreq(d,i0,n,fs)};
+}
+if(typeof module!=="undefined")module.exports={buildFrame,Parser,crc16,C,decodeAcc,ACC_FS,Cp210x,analyze,domFreq};
 </script>
 
 <script>
 const $=id=>document.getElementById(id);
+$("ver").textContent="v"+VERSION;
 const logs=[];
 function log(s){const t=new Date().toTimeString().slice(0,8);logs.push(t+" "+s);if(logs.length>200)logs.shift();$("log").textContent=logs.join("\n");$("log").scrollTop=1e9;}
-function set(id,txt,cls){const e=$(id);e.textContent=txt;e.className=cls||"";}
+function set(id,txt,cls){const e=$(id);e.textContent=txt;if(cls!==undefined)e.className=cls;}
+function msg(t){$("msg").textContent=t||"";if(t)log(t);}
+function pill(t,c){const e=$("state");e.textContent=t;e.className="pill"+(c?" "+c:"");}
+
+/* ---------- 설정 (저장) ---------- */
+const CFG={win:100,ov:false,lvMode:"auto",lv:0.1,ax:"auto"};
+try{Object.assign(CFG,JSON.parse(localStorage.getItem("sms.cfg.v1")||"{}"));}catch(e){}
+const saveCfg=()=>{try{localStorage.setItem("sms.cfg.v1",JSON.stringify(CFG));}catch(e){}};
+function cfgUi(){$("cWin").textContent="Window "+CFG.win+" ms";$("cOv").classList.toggle("on",CFG.ov);$("sLvMode").value=CFG.lvMode;$("sLv").value=CFG.lv;$("sLv").disabled=CFG.lvMode!=="man";$("sAx").value=CFG.ax;}
+cfgUi();
 
 /* ---------- 환경 ---------- */
 const UA=navigator.userAgent,IS_ANDROID=/Android/.test(UA),HAS_SERIAL="serial" in navigator,HAS_USB="usb" in navigator;
 const USE_USB=HAS_USB&&(IS_ANDROID||!HAS_SERIAL);          /* 안드로이드는 WebUSB, PC 는 Web Serial (PC 에서는 OS 드라이버가 CP2102 를 잡고 있다) */
 (function(){
-  const cr=(UA.match(/Chrome\/([\d.]+)/)||[])[1]||"?",an=(UA.match(/Android ([\d.]+)/)||[])[1],sec=window.isSecureContext;
-  const r=(k,v,c)=>'<div class="row"><span>'+k+'</span><span class="'+(c||"")+'">'+v+'</span></div>';
-  $("env").innerHTML=r("Chrome",cr)+r("OS",an?"Android "+an:navigator.platform)+r("HTTPS (secure context)",sec?"예":"아니오",sec?"ok":"bad")
-    +r("WebUSB",HAS_USB?"지원":"미지원",HAS_USB?"ok":(IS_ANDROID?"bad":""))+r("Web Serial",HAS_SERIAL?"지원":"미지원",HAS_SERIAL?"ok":"")
-    +r("연결 방식",USE_USB?"WebUSB (CP2102 직접 제어)":(HAS_SERIAL?"Web Serial":"없음"),(USE_USB||HAS_SERIAL)?"ok":"bad");
-  log("UA: "+UA);
-  if(!USE_USB&&!HAS_SERIAL){$("btConn").disabled=true;log(sec?"이 브라우저는 WebUSB · Web Serial 을 지원하지 않습니다":"HTTPS 주소로 열어야 합니다");}
+  const sec=window.isSecureContext,how=USE_USB?"WebUSB (CP2102 직접 제어)":(HAS_SERIAL?"Web Serial":"없음");
+  $("env").innerHTML='<div class="row"><span>연결 방식</span><span class="'+((USE_USB||HAS_SERIAL)?"ok":"bad")+'">'+how+'</span></div>';
+  log("v"+VERSION+" · "+how+" · UA: "+UA);
+  if(!USE_USB&&!HAS_SERIAL){$("btConn").disabled=true;msg(sec?"이 브라우저는 WebUSB · Web Serial 을 지원하지 않습니다":"HTTPS 주소로 열어야 합니다");}
 })();
 
 /* ---------- 링크 ---------- */
@@ -167,7 +229,7 @@ function onFrame(cmd,p){
   if(cmd===C.ACC_DATA){if(onStream)onStream(p);return;}
   const i=waiters.findIndex(w=>w.cmd===cmd);
   if(i>=0){const w=waiters.splice(i,1)[0];w.res(p);}
-  else if(cmd===C.NACK)log("NACK 사유 "+p[0]+" (명령 0x"+(p[1]||0).toString(16)+")");
+  else if(cmd===C.NACK)onNack(p);
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function serialTr(p){
@@ -199,87 +261,184 @@ async function openLink(){
   alive=true;crcErr=0;waiters=[];
   parser=new Parser({onFrame,onCrcFail(){crcErr++;}});
   (async()=>{let err="";try{for(;;){const v=await me.read();if(v===null)break;if(v.length)parser.push(v);}}catch(e){err=e.message;}
-    if(alive&&tr===me){log("연결 끊김"+(err?": "+err:""));await closeLink();}})();
+    if(alive&&tr===me){log("연결 끊김"+(err?": "+err:""));await closeLink();msg("보드 연결이 끊겼습니다");}})();
   await send(C.ACC_STOP,[]);await sleep(120);
   let fw=null;
   for(let k=0;k<3&&!fw;k++){try{const p=await (send(C.PING,[]),wait(C.STATUS,700));fw=p;}catch(e){log("PING "+(k+1)+"/3 응답 없음");}}
   if(!fw)throw new Error("PING 응답이 없습니다 (보드 전원 · 케이블 · OTG 확인)");
-  set("vFw","FW "+fw[1]+"."+fw[2]+((fw[3]&1)?" · BEMF":""),"ok");set("vState","연결됨","ok");
+  set("vFw","FW "+fw[1]+"."+fw[2]+((fw[3]&1)?" · BEMF":""),"ok");
   log("연결됨: FW "+fw[1]+"."+fw[2]+" flags 0x"+(fw[3]||0).toString(16));
-  $("btConn").textContent="연결 해제";$("btConn").classList.add("stop");$("btTest").disabled=false;
+  $("btConn").hidden=true;$("btDisc").hidden=false;
+  wakeOn();
+  await scopeStart(2);
 }
 async function closeLink(){
-  const was=alive,t=tr;alive=false;onStream=null;testing=false;
+  const was=alive,t=tr;alive=false;onStream=null;SC.state="off";clearTimeout(SC.startTimer);
   try{if(was&&t)await send(C.ACC_STOP,[]);}catch(e){}
   tr=null;if(t)await t.close();
-  set("vPort","—");set("vFw","—");set("vState","연결 안 됨");
-  $("btConn").textContent="SAC Board 연결";$("btConn").classList.remove("stop");$("btTest").disabled=true;$("btTest").textContent="스트림 시험 (10 s)";$("btTest").classList.remove("stop");
+  set("vPort","—");set("vFw","—","");pill("연결 안 됨");
+  $("btConn").hidden=false;$("btDisc").hidden=true;wakeOff();dirty=true;
 }
 $("btConn").onclick=async()=>{
-  if(tr){await closeLink();return;}
-  $("btConn").disabled=true;
+  $("btConn").disabled=true;msg("");
   try{await openLink();}
   catch(e){log("연결 실패: ["+(e.name||"Error")+"] "+e.message);if(tr)await closeLink();
-    if(e.name==="NotFoundError")set("vState","선택한 장치 없음 — 보드가 목록에 없으면 케이블(OTG) 확인","warn");else set("vState",e.message,"bad");}
+    msg(e.name==="NotFoundError"?"선택한 장치 없음 — 보드가 목록에 없으면 케이블(OTG)을 확인하세요":e.message);}
   $("btConn").disabled=false;
 };
-
-/* ---------- 스트림 시험 ---------- */
-const TEST_S=10,VIEW=1000;                    /* 화면: 최근 1000 샘플 (0.3 s) */
-let testing=false,st=new StreamStat(),ring={x:new Float32Array(VIEW),y:new Float32Array(VIEW),z:new Float32Array(VIEW),w:0,n:0},t0=0;
-function pushRing(d){for(let i=0;i<d.n;i++){ring.x[ring.w]=d.x[i];ring.y[ring.w]=d.y[i];ring.z[ring.w]=d.z[i];ring.w=(ring.w+1)%VIEW;}ring.n=Math.min(VIEW,ring.n+d.n);}
-function view(){
-  const n=ring.n;if(n<2)return null;
-  const get=a=>{const o=new Float32Array(n);for(let i=0;i<n;i++)o[i]=a[(ring.w-n+i+VIEW)%VIEW];let m=0;for(const v of o)m+=v;m/=n;let lo=1e9,hi=-1e9;for(let i=0;i<n;i++){o[i]-=m;if(o[i]<lo)lo=o[i];if(o[i]>hi)hi=o[i];}return {o,pp:hi-lo};};
-  const ax=[get(ring.x),get(ring.y),get(ring.z)];let k=0;for(let i=1;i<3;i++)if(ax[i].pp>ax[k].pp)k=i;
-  return {d:ax[k].o,pp:ax[k].pp,axis:"XYZ"[k]};
-}
-function draw(){
-  const cv=$("cv"),g=cv.getContext("2d"),W=cv.width,H=cv.height;g.fillStyle="#0b1015";g.fillRect(0,0,W,H);
-  g.strokeStyle="#2a3542";g.lineWidth=1;g.beginPath();g.moveTo(0,H/2);g.lineTo(W,H/2);g.stroke();
-  const v=view();if(!v)return;
-  const sc=Math.max(0.05,v.pp/2*1.2);g.strokeStyle="#58a6ff";g.lineWidth=2;g.beginPath();
-  for(let i=0;i<v.d.length;i++){const x=i/(VIEW-1)*W,y=H/2-v.d[i]/sc*(H/2);i?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();
-  set("vPp",v.pp.toFixed(3)+" g ("+v.axis+")");
-}
-function stats(final){
-  const sec=(performance.now()-t0)/1000;
-  set("vRate",(st.n/sec).toFixed(0)+" /s");set("vN",String(st.n));
-  set("vLost",st.lost+(st.gaps?" ("+st.gaps+"회)":""),st.lost?"bad":"ok");set("vCrc",String(crcErr),crcErr?"bad":"ok");
-  set("vFlag","0x"+st.flags.toString(16),(st.flags&1)?"warn":"ok");
-  return sec;
-}
-async function stopTest(){
-  if(!testing)return;testing=false;onStream=null;
-  const sec=stats(true);try{await send(C.ACC_STOP,[]);}catch(e){}
-  const v=verdict(st,crcErr,sec);set("vVerdict",v.txt,v.ok?"big ok":"big bad");
-  log("스트림 시험: "+v.txt+" — "+sec.toFixed(1)+" s · "+st.n+" 샘플 · "+(st.n/sec).toFixed(0)+" /s · 유실 "+st.lost+" ("+st.gaps+"회) · CRC "+crcErr+" · flags 0x"+st.flags.toString(16));
-  $("btTest").textContent="스트림 시험 (10 s)";$("btTest").classList.remove("stop");
-}
-$("btTest").onclick=async()=>{
-  if(testing){await stopTest();return;}
-  st.reset();crcErr=0;ring.w=0;ring.n=0;set("vVerdict","");
-  testing=true;$("btTest").textContent="정지";$("btTest").classList.add("stop");
-  let first=true;
-  onStream=p=>{const d=decodeAcc(p);if(first){first=false;t0=performance.now();}st.add(d);pushRing(d);};
-  t0=performance.now();
-  try{await send(C.ACC_START,[2]);}catch(e){log("송신 실패: "+e.message);testing=false;return;}   /* range 2 = ±8 g */
-  log("스트림 시작 (±8 g)");
-  const begin=performance.now();
-  const tick=async()=>{
-    if(!testing)return;
-    draw();stats();
-    const el=(performance.now()-begin)/1000;
-    if(el>1.5&&st.n===0){log("센서 데이터가 오지 않습니다");await stopTest();return;}
-    if(el>=TEST_S){await stopTest();return;}
-    setTimeout(tick,100);
-  };
-  tick();
-};
-$("btCopy").onclick=async()=>{try{await navigator.clipboard.writeText(logs.join("\n"));$("btCopy").textContent="복사됨";setTimeout(()=>$("btCopy").textContent="로그 복사",1200);}catch(e){}};
-const onGone=dev=>{if(tr&&tr.raw===dev){log("USB 분리");closeLink();}};
+$("btDisc").onclick=()=>closeLink();
+const onGone=dev=>{if(tr&&tr.raw===dev){log("USB 분리");closeLink();msg("보드가 분리되었습니다");}};
 if(HAS_SERIAL)navigator.serial.addEventListener("disconnect",e=>onGone(e.target));
 if(HAS_USB)navigator.usb.addEventListener("disconnect",e=>onGone(e.device));
+/* 대기 중 화면 꺼짐 방지 */
+let wl=null;
+async function wakeOn(){try{if("wakeLock" in navigator)wl=await navigator.wakeLock.request("screen");}catch(e){}}
+function wakeOff(){try{if(wl)wl.release();}catch(e){}wl=null;}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&tr)wakeOn();});
+
+/* ---------- 스코프 ---------- */
+const FS=ACC_FS,PRE_MS=10,HOLD_MS=200,NOISE_SKIP=Math.round(0.2*FS),NOISE_N=Math.round(0.5*FS),LV_MIN=0.05,LV_K=6,QUIET_N=30,KEEP=5;
+const RB={cap:1<<15,x:null,y:null,z:null,total:0};
+function rbInit(){RB.x=new Float32Array(RB.cap);RB.y=new Float32Array(RB.cap);RB.z=new Float32Array(RB.cap);RB.total=0;}
+function rbRange(a,n){const o={x:new Float32Array(n),y:new Float32Array(n),z:new Float32Array(n)},m=RB.cap-1;for(let i=0;i<n;i++){const j=(a+i)&m;o.x[i]=RB.x[j];o.y[i]=RB.y[j];o.z[i]=RB.z[j];}return o;}
+rbInit();
+const SC={state:"off",range:2,level:0.1,sigma:0,ema:[0,0,0],ns:null,ready:false,quiet:0,trigT:0,holdUntil:0,badAt:-1,clipAt:-1,next:null,
+  lost:0,frames:0,rateN:0,rateT:0,rate:0,caps:0,drops:0,startTimer:null};
+const shots=[];let cur=null,seq=0,dirty=true;
+const preN=()=>Math.round(PRE_MS*FS/1000),postN=()=>Math.round(CFG.win*FS/1000);
+function stateUi(){
+  const s=SC.state;
+  if(s==="off")pill("연결 안 됨");else if(s==="noise")pill("잡음 측정 중…","busy");else if(s==="armed")pill("● 대기 (Armed)","arm");
+  else if(s==="pend")pill("캡처 중…","busy");else if(s==="hold")pill("캡처 #"+seq,"busy");
+  set("vLvl",(SC.state==="off"?"—":SC.level.toFixed(2)+" g · ±"+RNG_G[SC.range]+" g"+(SC.sigma?" · σ "+(SC.sigma*1000).toFixed(1)+" mg":"")));
+}
+function toNoise(){SC.state="noise";SC.ns={n:0,skip:NOISE_SKIP,s:[0,0,0],q:[0,0,0]};stateUi();}
+function arm(){SC.state="armed";SC.ready=false;SC.quiet=0;stateUi();}
+function onNack(p){log("NACK 사유 "+p[0]+" (명령 0x"+(p[1]||0).toString(16)+")");
+  if(p[1]===C.ACC_START&&SC.state!=="off"){if(p[0]===6)msg("센서(IIS3DWB)가 응답하지 않습니다");else msg("스트림 시작이 거부되었습니다 (NACK "+p[0]+")");}}
+async function scopeStart(range){
+  SC.range=range;SC.next=null;SC.badAt=-1;SC.clipAt=-1;SC.lost=0;SC.frames=0;SC.rateN=0;SC.rateT=performance.now();crcErr=0;rbInit();
+  onStream=onAcc;toNoise();
+  await send(C.ACC_START,[range]);
+  clearTimeout(SC.startTimer);
+  SC.startTimer=setTimeout(()=>{if(SC.state!=="off"&&SC.frames===0){msg("센서 데이터가 오지 않습니다 — 해제 후 다시 연결하세요");pill("데이터 없음","bad");}},1500);
+}
+async function setRange(r){onStream=null;try{await send(C.ACC_STOP,[]);}catch(e){}await sleep(100);if(tr)await scopeStart(r);}
+function onAcc(p){
+  const d=decodeAcc(p),n=d.n,m=RB.cap-1,base=RB.total;
+  SC.frames++;
+  if(SC.next!==null&&d.cnt!==SC.next){const j=(d.cnt-SC.next)>>>0;if(j<0x80000000){SC.lost+=j;SC.badAt=base;}}
+  SC.next=(d.cnt+n)>>>0;
+  if(d.flags&F_OVR)SC.badAt=base+n-1;
+  if(d.flags&F_CLIP)SC.clipAt=base+n-1;
+  const fix=CFG.ax==="auto"?-1:"xyz".indexOf(CFG.ax),e=SC.ema,lim=RNG_G[SC.range]*0.985;
+  for(let i=0;i<n;i++){
+    const x=d.x[i],y=d.y[i],z=d.z[i],j=(base+i)&m,abs=base+i;RB.x[j]=x;RB.y[j]=y;RB.z[j]=z;
+    if(Math.abs(x)>=lim||Math.abs(y)>=lim||Math.abs(z)>=lim)SC.clipAt=abs;
+    if(SC.state==="noise"){const ns=SC.ns;if(ns.skip>0){ns.skip--;continue;}
+      ns.s[0]+=x;ns.s[1]+=y;ns.s[2]+=z;ns.q[0]+=x*x;ns.q[1]+=y*y;ns.q[2]+=z*z;ns.n++;
+      if(ns.n>=NOISE_N){let sg=0;for(let k=0;k<3;k++){const mu=ns.s[k]/ns.n;e[k]=mu;sg=Math.max(sg,Math.sqrt(Math.max(0,ns.q[k]/ns.n-mu*mu)));}
+        SC.sigma=sg;SC.level=CFG.lvMode==="man"?Math.max(0.01,+CFG.lv||0.1):Math.max(LV_MIN,Math.ceil(LV_K*sg*100)/100);
+        log("잡음 σ "+(sg*1000).toFixed(1)+" mg → 레벨 "+SC.level.toFixed(2)+" g (±"+RNG_G[SC.range]+" g)");arm();SC.ready=true;}
+      continue;}
+    e[0]+=(x-e[0])/2048;e[1]+=(y-e[1])/2048;e[2]+=(z-e[2])/2048;
+    const ax=Math.abs(x-e[0]),ay=Math.abs(y-e[1]),az=Math.abs(z-e[2]),mm=fix<0?Math.max(ax,ay,az):[ax,ay,az][fix];
+    if(SC.state==="armed"){
+      if(SC.ready){if(mm>=SC.level){SC.trigT=abs;SC.state="pend";}}
+      else if(mm<SC.level*0.5){if(++SC.quiet>=QUIET_N)SC.ready=true;}else SC.quiet=0;
+    }else if(SC.state==="hold"&&abs>=SC.holdUntil)arm();
+  }
+  RB.total+=n;SC.rateN+=n;
+  if(SC.state==="pend"&&RB.total>=SC.trigT+postN())finish();
+  dirty=true;
+}
+function finish(){
+  const pre=preN(),W=pre+postN(),start=SC.trigT-pre;
+  SC.holdUntil=SC.trigT+postN()+Math.round(HOLD_MS*FS/1000);SC.state="hold";
+  if(start<0||start<RB.total-RB.cap){drop("버림 — 버퍼 범위 밖");return;}
+  if(SC.badAt>=start){drop("버림 — 캡처 구간에서 샘플 유실/센서 OVR. 다시 클릭하세요");return;}
+  if(SC.clipAt>=start){
+    if(SC.range<3){drop("포화 — 범위를 ±16 g 로 바꿨습니다. 다시 클릭하세요");setRange(3);return;}
+    drop("버림 — ±16 g 에서도 포화했습니다");return;}
+  const w=rbRange(start,W),a=analyze(w,pre,FS,CFG.ax==="auto"?null:CFG.ax);
+  const s={id:++seq,t:Date.now(),win:CFG.win,range:SC.range,level:SC.level,n:W,cross:pre,raw:w,ax:a.ax,d:a.d,pp:a.pp,pk:a.pk,thr:a.thr,settleMs:a.settleMs,warn:a.warn,freq:a.freq};
+  shots.push(s);while(shots.length>KEEP)shots.shift();cur=s;SC.caps++;
+  log("#"+s.id+" "+s.ax.toUpperCase()+" p-p "+s.pp.toFixed(3)+" g · "+s.freq.toFixed(0)+" Hz · settle "+(s.warn?"≥":"")+s.settleMs.toFixed(1)+" ms");
+  msg(s.warn?"창 끝까지 −20 dB 기준을 넘습니다 — Window 를 200 ms 로 늘리세요":"");
+  stateUi();thumbs();showShot();
+}
+function drop(why){SC.drops++;msg(why);stateUi();}
+function showShot(){
+  const s=cur;
+  if(!s){set("mPp","—");set("mHz","—");set("mSt","—");set("wTitle","파형");set("wInfo","");dirty=true;return;}
+  set("mPp",s.pp.toFixed(s.pp<10?2:1));set("mHz",s.freq?s.freq.toFixed(0):"—");set("mSt",(s.warn?"≥":"")+s.settleMs.toFixed(1),s.warn?"warn":"");
+  set("wTitle","#"+s.id+" · "+s.ax.toUpperCase()+"축 · peak "+s.pk.toFixed(2)+" g");set("wInfo",new Date(s.t).toTimeString().slice(0,8)+" · ±"+RNG_G[s.range]+" g");dirty=true;
+}
+/* ---------- 그리기 ---------- */
+function nice(v){const p=Math.pow(10,Math.floor(Math.log10(v))),f=v/p;return (f<=1?1:f<=2?2:f<=5?5:10)*p;}
+function prep(c,hCss){const dpr=window.devicePixelRatio||1,w=c.clientWidth||300,h=hCss||c.clientHeight;if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);}
+  const g=c.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);return {g,w,h};}
+function draw(){
+  const {g,w,h}=prep($("cv"),250),L=40,R=8,T=8,B=20,pw=w-L-R,ph=h-T-B;
+  g.font="11px system-ui";g.textBaseline="middle";
+  let tmin,tmax,ym,series=[];
+  if(cur){const s=cur;tmin=-PRE_MS;tmax=s.win;ym=nice(Math.max(0.02,s.pk*1.15));
+    if(CFG.ov)for(const o of shots)if(o!==s&&o.win===s.win)series.push({s:o,c:"rgba(139,152,165,.45)",lw:1});
+    series.push({s,c:"#58a6ff",lw:1.8});
+  }else{tmin=-300;tmax=0;ym=0.1;}
+  let live=null;
+  if(!cur&&SC.state!=="off"&&RB.total>8){const n=Math.min(RB.total,1000),r=rbRange(RB.total-n,n);let best=null;
+    for(const k of ["x","y","z"]){let mu=0;for(let i=0;i<n;i++)mu+=r[k][i];mu/=n;let pk=0;const o=new Float32Array(n);for(let i=0;i<n;i++){o[i]=r[k][i]-mu;if(Math.abs(o[i])>pk)pk=Math.abs(o[i]);}if(!best||pk>best.pk)best={o,pk,n};}
+    live=best;ym=nice(Math.max(0.05,best.pk*1.3));}
+  const X=t=>L+(t-tmin)/(tmax-tmin)*pw,Y=v=>T+ph/2-v/ym*(ph/2);
+  g.strokeStyle="#1d2733";g.fillStyle="#66727f";g.lineWidth=1;
+  for(let k=-2;k<=2;k++){const v=ym*k/2,y=Y(v);g.beginPath();g.moveTo(L,y);g.lineTo(L+pw,y);g.stroke();g.textAlign="right";g.fillText((Math.abs(v)<10?v.toFixed(Math.abs(ym)<1?2:1):v.toFixed(0)),L-5,y);}
+  const ts=nice((tmax-tmin)/5);g.textAlign="center";
+  for(let t=Math.ceil(tmin/ts)*ts;t<=tmax+1e-6;t+=ts){const x=X(t);g.beginPath();g.moveTo(x,T);g.lineTo(x,T+ph);g.stroke();g.fillText(t.toFixed(0),x,T+ph+10);}
+  g.textAlign="right";g.fillText("ms",L-5,T+ph+10);
+  if(cur){
+    const s=cur;
+    g.strokeStyle="#d29922";g.setLineDash([4,4]);g.beginPath();g.moveTo(X(0),T);g.lineTo(X(0),T+ph);g.stroke();
+    g.strokeStyle="rgba(63,185,80,.6)";for(const sg of [1,-1]){g.beginPath();g.moveTo(X(0),Y(sg*s.thr));g.lineTo(L+pw,Y(sg*s.thr));g.stroke();}
+    g.strokeStyle="#3fb950";g.beginPath();g.moveTo(X(s.settleMs),T);g.lineTo(X(s.settleMs),T+ph);g.stroke();g.setLineDash([]);
+    for(const q of series){const o=q.s;g.strokeStyle=q.c;g.lineWidth=q.lw;g.beginPath();
+      for(let i=0;i<o.n;i++){const x=X((i-o.cross)/FS*1000),y=Y(Math.max(-ym,Math.min(ym,o.d[i])));i?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();}
+  }else if(live){g.strokeStyle="rgba(88,166,255,.6)";g.lineWidth=1.2;g.beginPath();
+    for(let i=0;i<live.n;i++){const x=X(-(live.n-1-i)/FS*1000),y=Y(Math.max(-ym,Math.min(ym,live.o[i])));i?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();
+    g.fillStyle="#8b98a5";g.textAlign="center";g.fillText(SC.state==="noise"?"잡음 측정 중 — 보드를 가만히 두세요":"대기 중 — 클릭하면 자동으로 캡처합니다",L+pw/2,T+14);
+  }else{g.fillStyle="#8b98a5";g.textAlign="center";g.fillText("보드를 연결하세요",L+pw/2,T+ph/2);}
+}
+function thumbs(){
+  const box=$("thumbs");box.innerHTML="";
+  for(let k=0;k<KEEP;k++){const s=shots[shots.length-1-k],el=document.createElement("div");el.className="th"+(s&&s===cur?" sel":"");
+    if(s){const c=document.createElement("canvas");el.appendChild(c);const t=document.createElement("div");t.textContent="#"+s.id+" · "+s.pp.toFixed(2)+" g";el.appendChild(t);
+      el.onclick=()=>{cur=s;thumbs();showShot();};box.appendChild(el);
+      const {g,w,h}=prep(c,34);g.strokeStyle=s===cur?"#58a6ff":"#8b98a5";g.lineWidth=1;g.beginPath();const st=Math.max(1,Math.floor(s.n/120));
+      for(let i=0;i<s.n;i+=st){const x=i/(s.n-1)*w,y=h/2-s.d[i]/(s.pk*1.1||1)*(h/2);i?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();
+    }else{el.innerHTML='<div style="height:34px"></div><div>—</div>';box.appendChild(el);}
+  }
+}
+thumbs();
+function tick(){
+  const now=performance.now();
+  if(now-SC.rateT>=1000){SC.rate=SC.rateN/((now-SC.rateT)/1000);SC.rateN=0;SC.rateT=now;
+    if(SC.state!=="off"){set("vRate",SC.rate.toFixed(0)+" /s");set("vLost",SC.lost+" · "+crcErr,(SC.lost||crcErr)?"warn":"ok");set("vCnt",SC.caps+" · "+SC.drops);}
+    else{set("vRate","—");}}
+  if(dirty||(SC.state!=="off"&&!cur)){dirty=false;draw();}
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+window.addEventListener("resize",()=>{dirty=true;thumbs();});
+/* ---------- 조작 ---------- */
+$("cWin").onclick=()=>{CFG.win=CFG.win===100?200:100;saveCfg();cfgUi();};
+$("cOv").onclick=()=>{CFG.ov=!CFG.ov;saveCfg();cfgUi();dirty=true;};
+$("cLvl").onclick=()=>{if(SC.state!=="off"){msg("");toNoise();}};
+$("cClr").onclick=()=>{shots.length=0;cur=null;msg("");thumbs();showShot();};
+$("sLvMode").onchange=()=>{CFG.lvMode=$("sLvMode").value;saveCfg();cfgUi();if(SC.state!=="off")toNoise();};
+$("sLv").onchange=()=>{CFG.lv=Math.min(16,Math.max(0.01,+$("sLv").value||0.1));saveCfg();cfgUi();if(SC.state!=="off"&&CFG.lvMode==="man"){SC.level=CFG.lv;stateUi();}};
+$("sAx").onchange=()=>{CFG.ax=$("sAx").value;saveCfg();};
+$("btCopy").onclick=async()=>{try{await navigator.clipboard.writeText(logs.join("\n"));$("btCopy").textContent="복사됨";setTimeout(()=>$("btCopy").textContent="로그 복사",1200);}catch(e){}};
+window.__sms={SC,shots,CFG,get cur(){return cur;}};
 </script>
 </body>
 </html>
