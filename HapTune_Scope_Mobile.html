@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#24282d">
-<meta name="app-version" content="0.2.1"><meta name="app-name" content="HapTune_Scope_Mobile"><meta name="app-channel" content="TEST">
+<meta name="app-version" content="0.2.2"><meta name="app-name" content="HapTune_Scope_Mobile"><meta name="app-channel" content="TEST">
 <link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
-<title>HapTune Scope Mobile v0.2.1 [테스트] · Haptic Design Lab</title>
+<title>HapTune Scope Mobile v0.2.2 [테스트] · Haptic Design Lab</title>
 <style>
 :root{
   /* HapTune Studio 의 계측기 테마 — 흑연색 하우징 · 앞판 · 녹색빛 검정 화면 · 스코프 채널 색 (X 노랑 · Y 하늘 · Z 자홍) */
@@ -132,7 +132,7 @@ pre{margin:6px 0 0;font:11px/1.4 var(--mono);color:var(--dim);white-space:pre-wr
 
 <script id="core">
 /* ---------- protocol: HapTune Studio v0.52.3 과 같은 프레임 ---------- */
-const VERSION="0.2.1",CHANNEL="TEST",APP_NAME="HapTune Scope Mobile";
+const VERSION="0.2.2",CHANNEL="TEST",APP_NAME="HapTune Scope Mobile";
 const SOP=0xAE,BOARD=0x03;
 const CRC_TBL=(()=>{const t=new Uint16Array(256);for(let i=0;i<256;i++){let c=i<<8;for(let b=0;b<8;b++)c=(c&0x8000)?((c<<1)^0x1021)&0xFFFF:(c<<1)&0xFFFF;t[i]=c;}return t;})();
 function crc16(buf,start,end){let c=0xFFFF;for(let i=start;i<end;i++)c=((c<<8)&0xFFFF)^CRC_TBL[((c>>8)^buf[i])&0xFF];return c;}
@@ -248,15 +248,19 @@ cfgUi();
 
 /* ---------- 환경 ---------- */
 const UA=navigator.userAgent,IS_ANDROID=/Android/.test(UA),HAS_SERIAL="serial" in navigator,HAS_USB="usb" in navigator;
-/* Auto: 안드로이드는 WebUSB(CP2102 직접 제어), PC 는 Web Serial(OS 드라이버가 CP2102 를 잡고 있다). 설정에서 강제할 수 있다 */
-const useUsb=()=>CFG.conn==="usb"?HAS_USB:CFG.conn==="serial"?(!HAS_SERIAL&&HAS_USB):(HAS_USB&&(IS_ANDROID||!HAS_SERIAL));
+/* Auto: 안드로이드는 WebUSB(CP2102 직접 제어), PC 는 Web Serial(OS 드라이버가 CP2102 를 잡고 있다). 설정에서 강제할 수 있다.
+ * 태블릿 Chrome 은 기본이 "데스크톱 사이트"라 UA 에 Android 가 없다(X11; Linux) — Tab S8 에서 Auto 가 Web Serial 을 골라 선택 창이 비었다.
+ * 그래서 UA 만 보지 않는다: Windows · macOS 가 아니고 터치 기기면 안드로이드로 본다 */
+const PLAT=(navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||"",IS_DESKTOP_OS=/Win|Mac/i.test(PLAT),
+  LOOKS_ANDROID=IS_ANDROID||(!IS_DESKTOP_OS&&(navigator.maxTouchPoints||0)>0);
+const useUsb=()=>CFG.conn==="usb"?HAS_USB:CFG.conn==="serial"?(!HAS_SERIAL&&HAS_USB):(HAS_USB&&(LOOKS_ANDROID||!HAS_SERIAL));
 function envUi(){
   const u=useUsb(),how=u?"WebUSB (CP2102 직접 제어)":(HAS_SERIAL?"Web Serial":"없음");
   $("env").innerHTML='<div class="row"><span>사용 중</span><span class="'+((u||HAS_SERIAL)?"ok":"bad")+'">'+how+'</span></div><div class="row"><span>지원</span><span>WebUSB '+(HAS_USB?"O":"X")+' · Web Serial '+(HAS_SERIAL?"O":"X")+'</span></div>';
   return how;
 }
 (function(){
-  const how=envUi();log(APP_NAME+" v"+VERSION+" ["+CHANNEL+"]"+" · "+how+" · UA: "+UA);
+  const how=envUi();log("platform "+PLAT+" · touch "+(navigator.maxTouchPoints||0)+" · android "+LOOKS_ANDROID);log(APP_NAME+" v"+VERSION+" ["+CHANNEL+"]"+" · "+how+" · UA: "+UA);
   if(!HAS_USB&&!HAS_SERIAL){$("btConn").disabled=true;msg(window.isSecureContext?"이 브라우저는 WebUSB · Web Serial 을 지원하지 않습니다":"HTTPS 주소로 열어야 합니다");}
 })();
 
@@ -280,7 +284,7 @@ async function serialTr(p){
     async close(){try{await r.cancel();}catch(e){}try{w.releaseLock();}catch(e){}try{await p.close();}catch(e){}}};
 }
 async function pickTr(){
-  if(useUsb()){
+  if(forceDev||useUsb()){
     let d=forceDev;
     if(d)log("진단에서 고른 장치로 연결");
     else try{const ds=await navigator.usb.getDevices();d=ds.find(q=>q.vendorId===0x10C4)||null;if(d)log("허용된 CP2102 로 자동 연결");}catch(e){}
@@ -324,7 +328,7 @@ $("btConn").onclick=async()=>{
   $("btConn").disabled=true;msg("");
   try{await openLink();}
   catch(e){log("연결 실패: ["+(e.name||"Error")+"] "+e.message);if(tr)await closeLink();
-    msg(e.name==="NotFoundError"?"선택한 장치 없음 — 목록이 비어 있으면 [링크 상태] → [USB 진단] 으로 이 기기가 보는 USB 장치를 확인하세요":e.message);}
+    msg(e.name==="NotFoundError"?("선택한 장치 없음 — 목록이 비어 있으면 [링크 상태] → "+(!useUsb()&&HAS_USB?"연결 방식을 WebUSB 로 바꾸거나 ":"")+"[USB 진단] 으로 확인하세요"):e.message);}
   $("btConn").disabled=false;
 };
 $("btDisc").onclick=()=>closeLink();
@@ -344,7 +348,7 @@ $("btDiag").onclick=async()=>{
     msg("USB 진단: 선택 창에 장치가 하나도 없었다면 이 기기가 보드를 USB 장치로 인식하지 못한 것입니다 — 케이블 · 젠더(OTG) · 보드 LED 를 확인하세요");return;}
   const ifs=[];try{for(const c of d.configurations||[])for(const i of c.interfaces)for(const a of i.alternates)ifs.push("if"+i.interfaceNumber+" class 0x"+a.interfaceClass.toString(16)+" ep "+a.endpoints.map(e=>e.direction+"/"+e.type).join(","));}catch(e){}
   log("USB 진단: 선택 "+hex4(d.vendorId)+":"+hex4(d.productId)+" · "+(d.manufacturerName||"?")+" · "+(d.productName||"?")+" · devClass 0x"+(d.deviceClass||0).toString(16)+(ifs.length?" · "+ifs.join(" | "):""));
-  if(d.vendorId===0x10C4){forceDev=null;msg("USB 진단: CP210x(10c4)가 보입니다 — [SAC Board 연결] 을 다시 누르세요");}
+  if(d.vendorId===0x10C4){forceDev=d;msg("USB 진단: CP210x(10c4)가 보입니다 — [SAC Board 연결] 을 누르면 이 장치(WebUSB)로 연결합니다");}
   else{forceDev=d;msg("USB 진단: "+hex4(d.vendorId)+":"+hex4(d.productId)+" "+(d.productName||"")+" — CP2102(10c4)가 아닙니다. 그래도 [SAC Board 연결] 을 누르면 이 장치로 시도합니다");}
 };
 /* 대기 중 화면 꺼짐 방지 */
