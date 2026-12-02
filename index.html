@@ -83,6 +83,7 @@ pre{margin:6px 0 0;font:11px/1.4 ui-monospace,Menlo,monospace;color:var(--dim);w
 </div>
 <div class="card">
   <details id="dLink"><summary>링크 상태</summary>
+    <div class="row"><span>연결 방식</span><select id="sConn"><option value="auto">Auto</option><option value="usb">WebUSB</option><option value="serial">Web Serial</option></select></div>
     <div id="env"></div>
     <div class="row"><span>포트</span><span id="vPort">—</span></div>
     <div class="row"><span>펌웨어</span><span id="vFw">—</span></div>
@@ -96,7 +97,7 @@ pre{margin:6px 0 0;font:11px/1.4 ui-monospace,Menlo,monospace;color:var(--dim);w
 
 <script id="core">
 /* ---------- protocol: HapTune Studio v0.52.3 과 같은 프레임 ---------- */
-const VERSION="0.1.0";
+const VERSION="0.1.1";
 const SOP=0xAE,BOARD=0x03;
 const CRC_TBL=(()=>{const t=new Uint16Array(256);for(let i=0;i<256;i++){let c=i<<8;for(let b=0;b<8;b++)c=(c&0x8000)?((c<<1)^0x1021)&0xFFFF:(c<<1)&0xFFFF;t[i]=c;}return t;})();
 function crc16(buf,start,end){let c=0xFFFF;for(let i=start;i<end;i++)c=((c<<8)&0xFFFF)^CRC_TBL[((c>>8)^buf[i])&0xFF];return c;}
@@ -204,20 +205,24 @@ function msg(t){$("msg").textContent=t||"";if(t)log(t);}
 function pill(t,c){const e=$("state");e.textContent=t;e.className="pill"+(c?" "+c:"");}
 
 /* ---------- 설정 (저장) ---------- */
-const CFG={win:100,ov:false,lvMode:"auto",lv:0.1,ax:"auto"};
+const CFG={win:100,ov:false,lvMode:"auto",lv:0.1,ax:"auto",conn:"auto"};
 try{Object.assign(CFG,JSON.parse(localStorage.getItem("sms.cfg.v1")||"{}"));}catch(e){}
 const saveCfg=()=>{try{localStorage.setItem("sms.cfg.v1",JSON.stringify(CFG));}catch(e){}};
-function cfgUi(){$("cWin").textContent="Window "+CFG.win+" ms";$("cOv").classList.toggle("on",CFG.ov);$("sLvMode").value=CFG.lvMode;$("sLv").value=CFG.lv;$("sLv").disabled=CFG.lvMode!=="man";$("sAx").value=CFG.ax;}
+function cfgUi(){$("cWin").textContent="Window "+CFG.win+" ms";$("cOv").classList.toggle("on",CFG.ov);$("sLvMode").value=CFG.lvMode;$("sLv").value=CFG.lv;$("sLv").disabled=CFG.lvMode!=="man";$("sAx").value=CFG.ax;$("sConn").value=CFG.conn;}
 cfgUi();
 
 /* ---------- 환경 ---------- */
 const UA=navigator.userAgent,IS_ANDROID=/Android/.test(UA),HAS_SERIAL="serial" in navigator,HAS_USB="usb" in navigator;
-const USE_USB=HAS_USB&&(IS_ANDROID||!HAS_SERIAL);          /* 안드로이드는 WebUSB, PC 는 Web Serial (PC 에서는 OS 드라이버가 CP2102 를 잡고 있다) */
+/* Auto: 안드로이드는 WebUSB(CP2102 직접 제어), PC 는 Web Serial(OS 드라이버가 CP2102 를 잡고 있다). 설정에서 강제할 수 있다 */
+const useUsb=()=>CFG.conn==="usb"?HAS_USB:CFG.conn==="serial"?(!HAS_SERIAL&&HAS_USB):(HAS_USB&&(IS_ANDROID||!HAS_SERIAL));
+function envUi(){
+  const u=useUsb(),how=u?"WebUSB (CP2102 직접 제어)":(HAS_SERIAL?"Web Serial":"없음");
+  $("env").innerHTML='<div class="row"><span>사용 중</span><span class="'+((u||HAS_SERIAL)?"ok":"bad")+'">'+how+'</span></div><div class="row"><span>지원</span><span>WebUSB '+(HAS_USB?"O":"X")+' · Web Serial '+(HAS_SERIAL?"O":"X")+'</span></div>';
+  return how;
+}
 (function(){
-  const sec=window.isSecureContext,how=USE_USB?"WebUSB (CP2102 직접 제어)":(HAS_SERIAL?"Web Serial":"없음");
-  $("env").innerHTML='<div class="row"><span>연결 방식</span><span class="'+((USE_USB||HAS_SERIAL)?"ok":"bad")+'">'+how+'</span></div>';
-  log("v"+VERSION+" · "+how+" · UA: "+UA);
-  if(!USE_USB&&!HAS_SERIAL){$("btConn").disabled=true;msg(sec?"이 브라우저는 WebUSB · Web Serial 을 지원하지 않습니다":"HTTPS 주소로 열어야 합니다");}
+  const how=envUi();log("v"+VERSION+" · "+how+" · UA: "+UA);
+  if(!HAS_USB&&!HAS_SERIAL){$("btConn").disabled=true;msg(window.isSecureContext?"이 브라우저는 WebUSB · Web Serial 을 지원하지 않습니다":"HTTPS 주소로 열어야 합니다");}
 })();
 
 /* ---------- 링크 ---------- */
@@ -240,7 +245,7 @@ async function serialTr(p){
     async close(){try{await r.cancel();}catch(e){}try{w.releaseLock();}catch(e){}try{await p.close();}catch(e){}}};
 }
 async function pickTr(){
-  if(USE_USB){
+  if(useUsb()){
     let d=null;
     try{const ds=await navigator.usb.getDevices();d=ds.find(q=>q.vendorId===0x10C4)||null;if(d)log("허용된 CP2102 로 자동 연결");}catch(e){}
     if(!d)d=await navigator.usb.requestDevice({filters:[{vendorId:0x10C4}]});
@@ -437,6 +442,7 @@ $("cClr").onclick=()=>{shots.length=0;cur=null;msg("");thumbs();showShot();};
 $("sLvMode").onchange=()=>{CFG.lvMode=$("sLvMode").value;saveCfg();cfgUi();if(SC.state!=="off")toNoise();};
 $("sLv").onchange=()=>{CFG.lv=Math.min(16,Math.max(0.01,+$("sLv").value||0.1));saveCfg();cfgUi();if(SC.state!=="off"&&CFG.lvMode==="man"){SC.level=CFG.lv;stateUi();}};
 $("sAx").onchange=()=>{CFG.ax=$("sAx").value;saveCfg();};
+$("sConn").onchange=()=>{CFG.conn=$("sConn").value;saveCfg();log("연결 방식 → "+envUi()+" (다음 연결부터)");};
 $("btCopy").onclick=async()=>{try{await navigator.clipboard.writeText(logs.join("\n"));$("btCopy").textContent="복사됨";setTimeout(()=>$("btCopy").textContent="로그 복사",1200);}catch(e){}};
 window.__sms={SC,shots,CFG,get cur(){return cur;}};
 </script>
