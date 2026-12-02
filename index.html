@@ -26,7 +26,7 @@ pre{margin:0;font:11px/1.4 ui-monospace,Menlo,monospace;color:var(--dim);white-s
 </head>
 <body>
 <h1>SAC Mobile Scope</h1>
-<div class="sub">P0 Link Test · v0.0.1 — 연결 · PING · 스트림 무결성 확인</div>
+<div class="sub">P0 Link Test · v0.0.2 — 연결 · PING · 스트림 무결성 확인</div>
 
 <div class="card" id="env"></div>
 
@@ -109,7 +109,34 @@ function verdict(st,crc,sec){
   if(dev>0.03)return {ok:false,txt:"FAIL — 샘플 속도 "+rate.toFixed(0)+" /s"};
   return {ok:true,txt:"PASS"};
 }
-if(typeof module!=="undefined")module.exports={buildFrame,Parser,crc16,C,decodeAcc,StreamStat,verdict,ACC_FS};
+/* ---------- CP210x over WebUSB (안드로이드 Chrome 의 Web Serial 은 USB 시리얼을 나열하지 않는다) ----------
+ * Silicon Labs AN571 의 벤더 요청: IFC_ENABLE 0x00 · SET_LINE_CTL 0x03 · SET_MHS 0x07 · PURGE 0x12 · GET/SET_BAUDRATE 0x1D/0x1E */
+class Cp210x{
+  constructor(dev){this.dev=dev;this.kind="WebUSB";this.vid=dev.vendorId;this.pid=dev.productId;this.raw=dev;}
+  ctl(req,value,data){const s={requestType:"vendor",recipient:"interface",request:req,value:value||0,index:this.ifn};return data?this.dev.controlTransferOut(s,data):this.dev.controlTransferOut(s);}
+  async open(baud){
+    const d=this.dev;await d.open();
+    if(!d.configuration)await d.selectConfiguration(1);
+    const itf=d.configuration.interfaces[0];this.ifn=itf.interfaceNumber;
+    await d.claimInterface(this.ifn);
+    const eps=itf.alternate.endpoints,i=eps.find(e=>e.type==="bulk"&&e.direction==="in"),o=eps.find(e=>e.type==="bulk"&&e.direction==="out");
+    if(!i||!o)throw new Error("bulk endpoint 를 찾지 못했습니다");
+    this.epIn=i.endpointNumber;this.epOut=o.endpointNumber;
+    await this.ctl(0x00,0x0001);                                   /* UART enable */
+    const b=new Uint8Array(4);new DataView(b.buffer).setUint32(0,baud,true);await this.ctl(0x1E,0,b);
+    await this.ctl(0x03,0x0800);                                   /* 8N1 */
+    await this.ctl(0x07,0x0303);                                   /* DTR · RTS on (PC 의 Web Serial 과 같게) */
+    await this.ctl(0x12,0x000F);                                   /* rx/tx purge */
+    try{const r=await d.controlTransferIn({requestType:"vendor",recipient:"interface",request:0x1D,value:0,index:this.ifn},4);
+      this.baud=r&&r.data&&r.data.byteLength>=4?r.data.getUint32(0,true):null;}catch(e){this.baud=null;}
+  }
+  async read(){const r=await this.dev.transferIn(this.epIn,16384);
+    if(r.status==="stall"){await this.dev.clearHalt("in",this.epIn);return new Uint8Array(0);}
+    return r.data?new Uint8Array(r.data.buffer,r.data.byteOffset,r.data.byteLength):new Uint8Array(0);}
+  write(f){return this.dev.transferOut(this.epOut,f);}
+  async close(){try{await this.ctl(0x00,0x0000);}catch(e){}try{await this.dev.releaseInterface(this.ifn);}catch(e){}try{await this.dev.close();}catch(e){}}
+}
+if(typeof module!=="undefined")module.exports={buildFrame,Parser,crc16,C,decodeAcc,StreamStat,verdict,ACC_FS,Cp210x};
 </script>
 
 <script>
@@ -119,18 +146,22 @@ function log(s){const t=new Date().toTimeString().slice(0,8);logs.push(t+" "+s);
 function set(id,txt,cls){const e=$(id);e.textContent=txt;e.className=cls||"";}
 
 /* ---------- 환경 ---------- */
+const UA=navigator.userAgent,IS_ANDROID=/Android/.test(UA),HAS_SERIAL="serial" in navigator,HAS_USB="usb" in navigator;
+const USE_USB=HAS_USB&&(IS_ANDROID||!HAS_SERIAL);          /* 안드로이드는 WebUSB, PC 는 Web Serial (PC 에서는 OS 드라이버가 CP2102 를 잡고 있다) */
 (function(){
-  const ua=navigator.userAgent,cr=(ua.match(/Chrome\/([\d.]+)/)||[])[1]||"?",an=(ua.match(/Android ([\d.]+)/)||[])[1];
-  const has="serial" in navigator,sec=window.isSecureContext;
+  const cr=(UA.match(/Chrome\/([\d.]+)/)||[])[1]||"?",an=(UA.match(/Android ([\d.]+)/)||[])[1],sec=window.isSecureContext;
   const r=(k,v,c)=>'<div class="row"><span>'+k+'</span><span class="'+(c||"")+'">'+v+'</span></div>';
-  $("env").innerHTML=r("Chrome",cr)+r("OS",an?"Android "+an:navigator.platform)+r("HTTPS (secure context)",sec?"예":"아니오",sec?"ok":"bad")+r("Web Serial",has?"지원":"미지원",has?"ok":"bad");
-  log("UA: "+ua);
-  if(!has){$("btConn").disabled=true;log(sec?"이 브라우저는 Web Serial 을 지원하지 않습니다 (Chrome 148 이상 · Android 17 필요)":"HTTPS 주소로 열어야 Web Serial 을 쓸 수 있습니다");}
+  $("env").innerHTML=r("Chrome",cr)+r("OS",an?"Android "+an:navigator.platform)+r("HTTPS (secure context)",sec?"예":"아니오",sec?"ok":"bad")
+    +r("WebUSB",HAS_USB?"지원":"미지원",HAS_USB?"ok":(IS_ANDROID?"bad":""))+r("Web Serial",HAS_SERIAL?"지원":"미지원",HAS_SERIAL?"ok":"")
+    +r("연결 방식",USE_USB?"WebUSB (CP2102 직접 제어)":(HAS_SERIAL?"Web Serial":"없음"),(USE_USB||HAS_SERIAL)?"ok":"bad");
+  log("UA: "+UA);
+  if(!USE_USB&&!HAS_SERIAL){$("btConn").disabled=true;log(sec?"이 브라우저는 WebUSB · Web Serial 을 지원하지 않습니다":"HTTPS 주소로 열어야 합니다");}
 })();
 
 /* ---------- 링크 ---------- */
-let port=null,writer=null,reader=null,parser=null,crcErr=0,waiters=[],onStream=null,alive=false;
-function send(cmd,p){return writer.write(buildFrame(cmd,p||[]));}
+let tr=null,parser=null,crcErr=0,waiters=[],onStream=null,alive=false;
+const hex4=v=>(v||0).toString(16).padStart(4,"0");
+function send(cmd,p){return tr.write(buildFrame(cmd,p||[]));}
 function wait(cmd,ms){return new Promise((res,rej)=>{const w={cmd,res};waiters.push(w);setTimeout(()=>{const i=waiters.indexOf(w);if(i>=0){waiters.splice(i,1);rej(new Error("timeout"));}},ms);});}
 function onFrame(cmd,p){
   if(cmd===C.ACC_DATA){if(onStream)onStream(p);return;}
@@ -139,42 +170,57 @@ function onFrame(cmd,p){
   else if(cmd===C.NACK)log("NACK 사유 "+p[0]+" (명령 0x"+(p[1]||0).toString(16)+")");
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-
-async function openPort(p){
-  port=p;await port.open({baudRate:1000000});
-  const info=port.getInfo?port.getInfo():{};
-  set("vPort",info.usbVendorId?("USB "+info.usbVendorId.toString(16).padStart(4,"0")+":"+(info.usbProductId||0).toString(16).padStart(4,"0")):"열림");
-  writer=port.writable.getWriter();reader=port.readable.getReader();alive=true;crcErr=0;
+async function serialTr(p){
+  await p.open({baudRate:1000000});
+  const w=p.writable.getWriter(),r=p.readable.getReader(),i=p.getInfo?p.getInfo():{};
+  return {kind:"Web Serial",vid:i.usbVendorId,pid:i.usbProductId,raw:p,write:f=>w.write(f),
+    async read(){const {value,done}=await r.read();return done?null:(value||new Uint8Array(0));},
+    async close(){try{await r.cancel();}catch(e){}try{w.releaseLock();}catch(e){}try{await p.close();}catch(e){}}};
+}
+async function pickTr(){
+  if(USE_USB){
+    let d=null;
+    try{const ds=await navigator.usb.getDevices();d=ds.find(q=>q.vendorId===0x10C4)||null;if(d)log("허용된 CP2102 로 자동 연결");}catch(e){}
+    if(!d)d=await navigator.usb.requestDevice({filters:[{vendorId:0x10C4}]});
+    log("USB "+hex4(d.vendorId)+":"+hex4(d.productId)+" "+(d.productName||""));
+    const t=new Cp210x(d);
+    try{await t.open(1000000);}catch(e){await t.close();throw new Error("USB 열기 실패 — "+e.message);}
+    log("CP210x 열림: if "+t.ifn+" · ep in "+t.epIn+" / out "+t.epOut+" · baud "+(t.baud===null?"?":t.baud));
+    return t;
+  }
+  let p=null;
+  try{const ps=await navigator.serial.getPorts();p=ps.find(q=>(q.getInfo().usbVendorId||0)===0x10C4)||null;if(p)log("허용된 CP2102 포트로 자동 연결");}catch(e){}
+  if(!p)p=await navigator.serial.requestPort({filters:[{usbVendorId:0x10C4}]});
+  return serialTr(p);
+}
+async function openLink(){
+  tr=await pickTr();const me=tr;
+  set("vPort",me.kind+" · "+(me.vid?hex4(me.vid)+":"+hex4(me.pid):"열림"));
+  alive=true;crcErr=0;waiters=[];
   parser=new Parser({onFrame,onCrcFail(){crcErr++;}});
-  (async()=>{let err="";try{for(;;){const {value,done}=await reader.read();if(done)break;if(value)parser.push(value);}}catch(e){err=e.message;}
-    if(alive){log("포트 끊김"+(err?": "+err:""));await closePort();}})();
+  (async()=>{let err="";try{for(;;){const v=await me.read();if(v===null)break;if(v.length)parser.push(v);}}catch(e){err=e.message;}
+    if(alive&&tr===me){log("연결 끊김"+(err?": "+err:""));await closeLink();}})();
   await send(C.ACC_STOP,[]);await sleep(120);
   let fw=null;
   for(let k=0;k<3&&!fw;k++){try{const p=await (send(C.PING,[]),wait(C.STATUS,700));fw=p;}catch(e){log("PING "+(k+1)+"/3 응답 없음");}}
-  if(!fw){set("vState","PING 응답 없음","bad");throw new Error("PING 응답이 없습니다 (보드 전원 · 케이블 · OTG 확인)");}
+  if(!fw)throw new Error("PING 응답이 없습니다 (보드 전원 · 케이블 · OTG 확인)");
   set("vFw","FW "+fw[1]+"."+fw[2]+((fw[3]&1)?" · BEMF":""),"ok");set("vState","연결됨","ok");
   log("연결됨: FW "+fw[1]+"."+fw[2]+" flags 0x"+(fw[3]||0).toString(16));
   $("btConn").textContent="연결 해제";$("btConn").classList.add("stop");$("btTest").disabled=false;
 }
-async function closePort(){
-  const was=alive;alive=false;onStream=null;testing=false;
-  try{if(was&&writer)await send(C.ACC_STOP,[]);}catch(e){}
-  try{await reader.cancel();}catch(e){}
-  try{writer.releaseLock();}catch(e){}
-  try{await port.close();}catch(e){}
-  port=null;writer=null;reader=null;
+async function closeLink(){
+  const was=alive,t=tr;alive=false;onStream=null;testing=false;
+  try{if(was&&t)await send(C.ACC_STOP,[]);}catch(e){}
+  tr=null;if(t)await t.close();
   set("vPort","—");set("vFw","—");set("vState","연결 안 됨");
-  $("btConn").textContent="SAC Board 연결";$("btConn").classList.remove("stop");$("btTest").disabled=true;$("btTest").textContent="스트림 시험 (10 s)";
+  $("btConn").textContent="SAC Board 연결";$("btConn").classList.remove("stop");$("btTest").disabled=true;$("btTest").textContent="스트림 시험 (10 s)";$("btTest").classList.remove("stop");
 }
 $("btConn").onclick=async()=>{
-  if(port){await closePort();return;}
+  if(tr){await closeLink();return;}
   $("btConn").disabled=true;
-  try{
-    let p=null;
-    try{const ps=await navigator.serial.getPorts();p=ps.find(q=>(q.getInfo().usbVendorId||0)===0x10C4)||null;if(p)log("허용된 CP2102 포트로 자동 연결");}catch(e){}
-    if(!p)p=await navigator.serial.requestPort({filters:[{usbVendorId:0x10C4}]});
-    await openPort(p);
-  }catch(e){log("연결 실패: "+e.message);if(port)await closePort();if(!/No port selected/i.test(e.message))set("vState",e.message,"bad");}
+  try{await openLink();}
+  catch(e){log("연결 실패: ["+(e.name||"Error")+"] "+e.message);if(tr)await closeLink();
+    if(e.name==="NotFoundError")set("vState","선택한 장치 없음 — 보드가 목록에 없으면 케이블(OTG) 확인","warn");else set("vState",e.message,"bad");}
   $("btConn").disabled=false;
 };
 
@@ -231,7 +277,9 @@ $("btTest").onclick=async()=>{
   tick();
 };
 $("btCopy").onclick=async()=>{try{await navigator.clipboard.writeText(logs.join("\n"));$("btCopy").textContent="복사됨";setTimeout(()=>$("btCopy").textContent="로그 복사",1200);}catch(e){}};
-if("serial" in navigator)navigator.serial.addEventListener("disconnect",e=>{if(port&&e.target===port){log("USB 분리");closePort();}});
+const onGone=dev=>{if(tr&&tr.raw===dev){log("USB 분리");closeLink();}};
+if(HAS_SERIAL)navigator.serial.addEventListener("disconnect",e=>onGone(e.target));
+if(HAS_USB)navigator.usb.addEventListener("disconnect",e=>onGone(e.device));
 </script>
 </body>
 </html>
