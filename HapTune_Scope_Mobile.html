@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#24282d">
-<meta name="app-version" content="0.2.0"><meta name="app-name" content="HapTune_Scope_Mobile"><meta name="app-channel" content="TEST">
+<meta name="app-version" content="0.2.1"><meta name="app-name" content="HapTune_Scope_Mobile"><meta name="app-channel" content="TEST">
 <link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
-<title>HapTune Scope Mobile v0.2.0 [테스트] · Haptic Design Lab</title>
+<title>HapTune Scope Mobile v0.2.1 [테스트] · Haptic Design Lab</title>
 <style>
 :root{
   /* HapTune Studio 의 계측기 테마 — 흑연색 하우징 · 앞판 · 녹색빛 검정 화면 · 스코프 채널 색 (X 노랑 · Y 하늘 · Z 자홍) */
@@ -124,7 +124,7 @@ pre{margin:6px 0 0;font:11px/1.4 var(--mono);color:var(--dim);white-space:pre-wr
     <div class="row"><span>유실 샘플 · CRC 오류</span><span id="vLost">—</span></div>
     <div class="row"><span>캡처 · 버림</span><span id="vCnt">—</span></div>
     <pre id="log"></pre>
-    <button class="small" id="btCopy">로그 복사</button>
+    <button class="small" id="btCopy">로그 복사</button> <button class="small" id="btDiag">USB 진단</button>
   </details>
 </div>
 
@@ -132,7 +132,7 @@ pre{margin:6px 0 0;font:11px/1.4 var(--mono);color:var(--dim);white-space:pre-wr
 
 <script id="core">
 /* ---------- protocol: HapTune Studio v0.52.3 과 같은 프레임 ---------- */
-const VERSION="0.2.0",CHANNEL="TEST",APP_NAME="HapTune Scope Mobile";
+const VERSION="0.2.1",CHANNEL="TEST",APP_NAME="HapTune Scope Mobile";
 const SOP=0xAE,BOARD=0x03;
 const CRC_TBL=(()=>{const t=new Uint16Array(256);for(let i=0;i<256;i++){let c=i<<8;for(let b=0;b<8;b++)c=(c&0x8000)?((c<<1)^0x1021)&0xFFFF:(c<<1)&0xFFFF;t[i]=c;}return t;})();
 function crc16(buf,start,end){let c=0xFFFF;for(let i=start;i<end;i++)c=((c<<8)&0xFFFF)^CRC_TBL[((c>>8)^buf[i])&0xFF];return c;}
@@ -281,8 +281,9 @@ async function serialTr(p){
 }
 async function pickTr(){
   if(useUsb()){
-    let d=null;
-    try{const ds=await navigator.usb.getDevices();d=ds.find(q=>q.vendorId===0x10C4)||null;if(d)log("허용된 CP2102 로 자동 연결");}catch(e){}
+    let d=forceDev;
+    if(d)log("진단에서 고른 장치로 연결");
+    else try{const ds=await navigator.usb.getDevices();d=ds.find(q=>q.vendorId===0x10C4)||null;if(d)log("허용된 CP2102 로 자동 연결");}catch(e){}
     if(!d)d=await navigator.usb.requestDevice({filters:[{vendorId:0x10C4}]});
     log("USB "+hex4(d.vendorId)+":"+hex4(d.productId)+" "+(d.productName||""));
     const t=new Cp210x(d);
@@ -323,13 +324,29 @@ $("btConn").onclick=async()=>{
   $("btConn").disabled=true;msg("");
   try{await openLink();}
   catch(e){log("연결 실패: ["+(e.name||"Error")+"] "+e.message);if(tr)await closeLink();
-    msg(e.name==="NotFoundError"?"선택한 장치 없음 — 보드가 목록에 없으면 케이블(OTG)을 확인하세요":e.message);}
+    msg(e.name==="NotFoundError"?"선택한 장치 없음 — 목록이 비어 있으면 [링크 상태] → [USB 진단] 으로 이 기기가 보는 USB 장치를 확인하세요":e.message);}
   $("btConn").disabled=false;
 };
 $("btDisc").onclick=()=>closeLink();
 const onGone=dev=>{if(tr&&tr.raw===dev){log("USB 분리");closeLink();msg("보드가 분리되었습니다");}};
 if(HAS_SERIAL)navigator.serial.addEventListener("disconnect",e=>onGone(e.target));
 if(HAS_USB)navigator.usb.addEventListener("disconnect",e=>onGone(e.device));
+/* USB 진단: 필터 없이 이 기기의 Chrome 이 보는 USB 장치를 고르게 하고 식별값을 로그에 남긴다.
+ * 목록이 비어 있으면 OS 가 장치를 인식하지 못한 것(케이블 · OTG · 전원), 보이는데 10C4 가 아니면 필터 문제다. */
+let forceDev=null;
+$("btDiag").onclick=async()=>{
+  $("dLink").open=true;
+  if(!HAS_USB){msg("이 브라우저는 WebUSB 를 지원하지 않습니다");return;}
+  try{const ds=await navigator.usb.getDevices();log("USB 진단: 이미 허용된 장치 "+ds.length+"개"+ds.map(d=>" ["+hex4(d.vendorId)+":"+hex4(d.productId)+" "+(d.productName||"")+"]").join(""));}catch(e){log("USB 진단: getDevices 실패 "+e.message);}
+  let d;
+  try{d=await navigator.usb.requestDevice({filters:[]});}
+  catch(e){log("USB 진단: 장치를 고르지 않음 ["+e.name+"] "+e.message);
+    msg("USB 진단: 선택 창에 장치가 하나도 없었다면 이 기기가 보드를 USB 장치로 인식하지 못한 것입니다 — 케이블 · 젠더(OTG) · 보드 LED 를 확인하세요");return;}
+  const ifs=[];try{for(const c of d.configurations||[])for(const i of c.interfaces)for(const a of i.alternates)ifs.push("if"+i.interfaceNumber+" class 0x"+a.interfaceClass.toString(16)+" ep "+a.endpoints.map(e=>e.direction+"/"+e.type).join(","));}catch(e){}
+  log("USB 진단: 선택 "+hex4(d.vendorId)+":"+hex4(d.productId)+" · "+(d.manufacturerName||"?")+" · "+(d.productName||"?")+" · devClass 0x"+(d.deviceClass||0).toString(16)+(ifs.length?" · "+ifs.join(" | "):""));
+  if(d.vendorId===0x10C4){forceDev=null;msg("USB 진단: CP210x(10c4)가 보입니다 — [SAC Board 연결] 을 다시 누르세요");}
+  else{forceDev=d;msg("USB 진단: "+hex4(d.vendorId)+":"+hex4(d.productId)+" "+(d.productName||"")+" — CP2102(10c4)가 아닙니다. 그래도 [SAC Board 연결] 을 누르면 이 장치로 시도합니다");}
+};
 /* 대기 중 화면 꺼짐 방지 */
 let wl=null;
 async function wakeOn(){try{if("wakeLock" in navigator)wl=await navigator.wakeLock.request("screen");}catch(e){}}
