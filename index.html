@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0f1419">
+<title>SAC Mobile Scope — P0 Link Test</title>
+<style>
+:root{--bg:#0f1419;--card:#182029;--line:#2a3542;--tx:#e6edf3;--dim:#8b98a5;--ok:#3fb950;--bad:#f85149;--warn:#d29922;--acc:#58a6ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Noto Sans KR",sans-serif;padding:14px;max-width:560px;margin:auto}
+h1{font-size:17px;margin:2px 0 2px}
+.sub{color:var(--dim);font-size:12px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:14px}
+.row span:first-child{color:var(--dim)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+button{width:100%;padding:16px;border:0;border-radius:12px;font-size:17px;font-weight:600;background:var(--acc);color:#04121f;margin-bottom:10px}
+button:disabled{background:#2a3542;color:#66727f}
+button.stop{background:var(--bad);color:#fff}
+canvas{width:100%;height:150px;display:block;background:#0b1015;border-radius:8px}
+.big{font-size:22px;font-weight:700;text-align:center;padding:6px 0}
+pre{margin:0;font:11px/1.4 ui-monospace,Menlo,monospace;color:var(--dim);white-space:pre-wrap;word-break:break-all;max-height:180px;overflow:auto}
+.small{background:transparent;border:1px solid var(--line);color:var(--dim);font-size:13px;padding:8px;font-weight:500;margin:8px 0 0}
+</style>
+</head>
+<body>
+<h1>SAC Mobile Scope</h1>
+<div class="sub">P0 Link Test · v0.0.1 — 연결 · PING · 스트림 무결성 확인</div>
+
+<div class="card" id="env"></div>
+
+<button id="btConn">SAC Board 연결</button>
+<div class="card">
+  <div class="row"><span>포트</span><span id="vPort">—</span></div>
+  <div class="row"><span>펌웨어</span><span id="vFw">—</span></div>
+  <div class="row"><span>상태</span><span id="vState">연결 안 됨</span></div>
+</div>
+
+<button id="btTest" disabled>스트림 시험 (10 s)</button>
+<div class="card">
+  <canvas id="cv" width="1040" height="300"></canvas>
+  <div class="row"><span>샘플 속도 (기대 3333 /s)</span><span id="vRate">—</span></div>
+  <div class="row"><span>수신 샘플</span><span id="vN">—</span></div>
+  <div class="row"><span>유실 샘플</span><span id="vLost">—</span></div>
+  <div class="row"><span>CRC 오류</span><span id="vCrc">—</span></div>
+  <div class="row"><span>센서 플래그 (OVR)</span><span id="vFlag">—</span></div>
+  <div class="row"><span>p-p (주축, 최근 0.3 s)</span><span id="vPp">—</span></div>
+  <div class="big" id="vVerdict"></div>
+</div>
+
+<div class="card">
+  <pre id="log"></pre>
+  <button class="small" id="btCopy">로그 복사</button>
+</div>
+
+<script id="core">
+/* ---------- protocol: HapTune Studio v0.52.3 과 같은 프레임 ---------- */
+const SOP=0xAE,BOARD=0x03;
+const CRC_TBL=(()=>{const t=new Uint16Array(256);for(let i=0;i<256;i++){let c=i<<8;for(let b=0;b<8;b++)c=(c&0x8000)?((c<<1)^0x1021)&0xFFFF:(c<<1)&0xFFFF;t[i]=c;}return t;})();
+function crc16(buf,start,end){let c=0xFFFF;for(let i=start;i<end;i++)c=((c<<8)&0xFFFF)^CRC_TBL[((c>>8)^buf[i])&0xFF];return c;}
+function buildFrame(cmd,payload){
+  const n=payload?payload.length:0,size=n+1,f=new Uint8Array(9+n);
+  f[0]=SOP;f[1]=BOARD;f[2]=size>>8;f[3]=size&0xFF;f[4]=0;f[5]=0;f[6]=cmd;
+  if(n)f.set(payload,7);
+  const c=crc16(f,1,7+n);f[7+n]=c>>8;f[8+n]=c&0xFF;return f;
+}
+class Parser{
+  constructor(h){this.h=h;this.buf=new Uint8Array(4096);this.len=0;}
+  push(chunk){
+    if(this.len+chunk.length>this.buf.length){const nb=new Uint8Array(Math.max(this.buf.length*2,this.len+chunk.length));nb.set(this.buf.subarray(0,this.len));this.buf=nb;}
+    this.buf.set(chunk,this.len);this.len+=chunk.length;
+    const b=this.buf;let i=0;
+    for(;;){
+      while(i<this.len&&b[i]!==SOP)i++;
+      if(this.len-i<8)break;
+      if(b[i+1]!==BOARD){i++;continue;}
+      const size=(b[i+2]<<8)|b[i+3];
+      if(size<1||size>1100){i++;continue;}
+      const total=size+8;
+      if(this.len-i<total)break;
+      const calc=crc16(b,i+1,i+total-2),rx=(b[i+total-2]<<8)|b[i+total-1];
+      if(calc===rx){this.h.onFrame(b[i+6],Uint8Array.from(b.subarray(i+7,i+total-2)));i+=total;}
+      else{if(this.h.onCrcFail)this.h.onCrcFail();i++;}
+    }
+    if(i>0){this.buf.copyWithin(0,i,this.len);this.len-=i;}
+  }
+}
+const C={PING:0x01,STATUS:0x20,ACC_START:0x50,ACC_STOP:0x51,ACC_DATA:0x52,ACC_STATE:0x53,NACK:0x7F};
+const ACC_FS=26667/8,MGL=[0.061,0.122,0.244,0.488],RNG_G=[2,4,8,16];
+/* ACC_DATA: [.,.,range,flags,cnt u32 BE, n x (x,y,z int16 LE)] */
+function decodeAcc(p){
+  const range=p[2]&3,flags=p[3],cnt=((p[4]<<24)|(p[5]<<16)|(p[6]<<8)|p[7])>>>0,n=Math.floor((p.length-8)/6),k=MGL[range]/1000;
+  const x=new Float32Array(n),y=new Float32Array(n),z=new Float32Array(n);
+  for(let i=0;i<n;i++){const o=8+i*6;x[i]=((p[o]|(p[o+1]<<8))<<16>>16)*k;y[i]=((p[o+2]|(p[o+3]<<8))<<16>>16)*k;z[i]=((p[o+4]|(p[o+5]<<8))<<16>>16)*k;}
+  return {range,flags,cnt,n,x,y,z};
+}
+/* 스트림 무결성: 샘플 카운터가 이어지는지 본다 */
+class StreamStat{
+  constructor(){this.reset();}
+  reset(){this.n=0;this.frames=0;this.lost=0;this.gaps=0;this.flags=0;this.next=null;}
+  add(d){this.frames++;if(this.next!==null&&d.cnt!==this.next){const j=(d.cnt-this.next)>>>0;if(j<0x80000000){this.lost+=j;this.gaps++;}}
+    this.next=(d.cnt+d.n)>>>0;this.n+=d.n;this.flags|=d.flags;}
+}
+function verdict(st,crc,sec){
+  const rate=st.n/sec,dev=Math.abs(rate-ACC_FS)/ACC_FS;
+  if(st.n===0)return {ok:false,txt:"FAIL — 데이터 없음"};
+  if(st.lost||crc)return {ok:false,txt:"FAIL — 유실 "+st.lost+" · CRC "+crc};
+  if(dev>0.03)return {ok:false,txt:"FAIL — 샘플 속도 "+rate.toFixed(0)+" /s"};
+  return {ok:true,txt:"PASS"};
+}
+if(typeof module!=="undefined")module.exports={buildFrame,Parser,crc16,C,decodeAcc,StreamStat,verdict,ACC_FS};
+</script>
+
+<script>
+const $=id=>document.getElementById(id);
+const logs=[];
+function log(s){const t=new Date().toTimeString().slice(0,8);logs.push(t+" "+s);if(logs.length>200)logs.shift();$("log").textContent=logs.join("\n");$("log").scrollTop=1e9;}
+function set(id,txt,cls){const e=$(id);e.textContent=txt;e.className=cls||"";}
+
+/* ---------- 환경 ---------- */
+(function(){
+  const ua=navigator.userAgent,cr=(ua.match(/Chrome\/([\d.]+)/)||[])[1]||"?",an=(ua.match(/Android ([\d.]+)/)||[])[1];
+  const has="serial" in navigator,sec=window.isSecureContext;
+  const r=(k,v,c)=>'<div class="row"><span>'+k+'</span><span class="'+(c||"")+'">'+v+'</span></div>';
+  $("env").innerHTML=r("Chrome",cr)+r("OS",an?"Android "+an:navigator.platform)+r("HTTPS (secure context)",sec?"예":"아니오",sec?"ok":"bad")+r("Web Serial",has?"지원":"미지원",has?"ok":"bad");
+  log("UA: "+ua);
+  if(!has){$("btConn").disabled=true;log(sec?"이 브라우저는 Web Serial 을 지원하지 않습니다 (Chrome 148 이상 · Android 17 필요)":"HTTPS 주소로 열어야 Web Serial 을 쓸 수 있습니다");}
+})();
+
+/* ---------- 링크 ---------- */
+let port=null,writer=null,reader=null,parser=null,crcErr=0,waiters=[],onStream=null,alive=false;
+function send(cmd,p){return writer.write(buildFrame(cmd,p||[]));}
+function wait(cmd,ms){return new Promise((res,rej)=>{const w={cmd,res};waiters.push(w);setTimeout(()=>{const i=waiters.indexOf(w);if(i>=0){waiters.splice(i,1);rej(new Error("timeout"));}},ms);});}
+function onFrame(cmd,p){
+  if(cmd===C.ACC_DATA){if(onStream)onStream(p);return;}
+  const i=waiters.findIndex(w=>w.cmd===cmd);
+  if(i>=0){const w=waiters.splice(i,1)[0];w.res(p);}
+  else if(cmd===C.NACK)log("NACK 사유 "+p[0]+" (명령 0x"+(p[1]||0).toString(16)+")");
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+async function openPort(p){
+  port=p;await port.open({baudRate:1000000});
+  const info=port.getInfo?port.getInfo():{};
+  set("vPort",info.usbVendorId?("USB "+info.usbVendorId.toString(16).padStart(4,"0")+":"+(info.usbProductId||0).toString(16).padStart(4,"0")):"열림");
+  writer=port.writable.getWriter();reader=port.readable.getReader();alive=true;crcErr=0;
+  parser=new Parser({onFrame,onCrcFail(){crcErr++;}});
+  (async()=>{let err="";try{for(;;){const {value,done}=await reader.read();if(done)break;if(value)parser.push(value);}}catch(e){err=e.message;}
+    if(alive){log("포트 끊김"+(err?": "+err:""));await closePort();}})();
+  await send(C.ACC_STOP,[]);await sleep(120);
+  let fw=null;
+  for(let k=0;k<3&&!fw;k++){try{const p=await (send(C.PING,[]),wait(C.STATUS,700));fw=p;}catch(e){log("PING "+(k+1)+"/3 응답 없음");}}
+  if(!fw){set("vState","PING 응답 없음","bad");throw new Error("PING 응답이 없습니다 (보드 전원 · 케이블 · OTG 확인)");}
+  set("vFw","FW "+fw[1]+"."+fw[2]+((fw[3]&1)?" · BEMF":""),"ok");set("vState","연결됨","ok");
+  log("연결됨: FW "+fw[1]+"."+fw[2]+" flags 0x"+(fw[3]||0).toString(16));
+  $("btConn").textContent="연결 해제";$("btConn").classList.add("stop");$("btTest").disabled=false;
+}
+async function closePort(){
+  const was=alive;alive=false;onStream=null;testing=false;
+  try{if(was&&writer)await send(C.ACC_STOP,[]);}catch(e){}
+  try{await reader.cancel();}catch(e){}
+  try{writer.releaseLock();}catch(e){}
+  try{await port.close();}catch(e){}
+  port=null;writer=null;reader=null;
+  set("vPort","—");set("vFw","—");set("vState","연결 안 됨");
+  $("btConn").textContent="SAC Board 연결";$("btConn").classList.remove("stop");$("btTest").disabled=true;$("btTest").textContent="스트림 시험 (10 s)";
+}
+$("btConn").onclick=async()=>{
+  if(port){await closePort();return;}
+  $("btConn").disabled=true;
+  try{
+    let p=null;
+    try{const ps=await navigator.serial.getPorts();p=ps.find(q=>(q.getInfo().usbVendorId||0)===0x10C4)||null;if(p)log("허용된 CP2102 포트로 자동 연결");}catch(e){}
+    if(!p)p=await navigator.serial.requestPort({filters:[{usbVendorId:0x10C4}]});
+    await openPort(p);
+  }catch(e){log("연결 실패: "+e.message);if(port)await closePort();if(!/No port selected/i.test(e.message))set("vState",e.message,"bad");}
+  $("btConn").disabled=false;
+};
+
+/* ---------- 스트림 시험 ---------- */
+const TEST_S=10,VIEW=1000;                    /* 화면: 최근 1000 샘플 (0.3 s) */
+let testing=false,st=new StreamStat(),ring={x:new Float32Array(VIEW),y:new Float32Array(VIEW),z:new Float32Array(VIEW),w:0,n:0},t0=0;
+function pushRing(d){for(let i=0;i<d.n;i++){ring.x[ring.w]=d.x[i];ring.y[ring.w]=d.y[i];ring.z[ring.w]=d.z[i];ring.w=(ring.w+1)%VIEW;}ring.n=Math.min(VIEW,ring.n+d.n);}
+function view(){
+  const n=ring.n;if(n<2)return null;
+  const get=a=>{const o=new Float32Array(n);for(let i=0;i<n;i++)o[i]=a[(ring.w-n+i+VIEW)%VIEW];let m=0;for(const v of o)m+=v;m/=n;let lo=1e9,hi=-1e9;for(let i=0;i<n;i++){o[i]-=m;if(o[i]<lo)lo=o[i];if(o[i]>hi)hi=o[i];}return {o,pp:hi-lo};};
+  const ax=[get(ring.x),get(ring.y),get(ring.z)];let k=0;for(let i=1;i<3;i++)if(ax[i].pp>ax[k].pp)k=i;
+  return {d:ax[k].o,pp:ax[k].pp,axis:"XYZ"[k]};
+}
+function draw(){
+  const cv=$("cv"),g=cv.getContext("2d"),W=cv.width,H=cv.height;g.fillStyle="#0b1015";g.fillRect(0,0,W,H);
+  g.strokeStyle="#2a3542";g.lineWidth=1;g.beginPath();g.moveTo(0,H/2);g.lineTo(W,H/2);g.stroke();
+  const v=view();if(!v)return;
+  const sc=Math.max(0.05,v.pp/2*1.2);g.strokeStyle="#58a6ff";g.lineWidth=2;g.beginPath();
+  for(let i=0;i<v.d.length;i++){const x=i/(VIEW-1)*W,y=H/2-v.d[i]/sc*(H/2);i?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();
+  set("vPp",v.pp.toFixed(3)+" g ("+v.axis+")");
+}
+function stats(final){
+  const sec=(performance.now()-t0)/1000;
+  set("vRate",(st.n/sec).toFixed(0)+" /s");set("vN",String(st.n));
+  set("vLost",st.lost+(st.gaps?" ("+st.gaps+"회)":""),st.lost?"bad":"ok");set("vCrc",String(crcErr),crcErr?"bad":"ok");
+  set("vFlag","0x"+st.flags.toString(16),(st.flags&1)?"warn":"ok");
+  return sec;
+}
+async function stopTest(){
+  if(!testing)return;testing=false;onStream=null;
+  const sec=stats(true);try{await send(C.ACC_STOP,[]);}catch(e){}
+  const v=verdict(st,crcErr,sec);set("vVerdict",v.txt,v.ok?"big ok":"big bad");
+  log("스트림 시험: "+v.txt+" — "+sec.toFixed(1)+" s · "+st.n+" 샘플 · "+(st.n/sec).toFixed(0)+" /s · 유실 "+st.lost+" ("+st.gaps+"회) · CRC "+crcErr+" · flags 0x"+st.flags.toString(16));
+  $("btTest").textContent="스트림 시험 (10 s)";$("btTest").classList.remove("stop");
+}
+$("btTest").onclick=async()=>{
+  if(testing){await stopTest();return;}
+  st.reset();crcErr=0;ring.w=0;ring.n=0;set("vVerdict","");
+  testing=true;$("btTest").textContent="정지";$("btTest").classList.add("stop");
+  let first=true;
+  onStream=p=>{const d=decodeAcc(p);if(first){first=false;t0=performance.now();}st.add(d);pushRing(d);};
+  t0=performance.now();
+  try{await send(C.ACC_START,[2]);}catch(e){log("송신 실패: "+e.message);testing=false;return;}   /* range 2 = ±8 g */
+  log("스트림 시작 (±8 g)");
+  const begin=performance.now();
+  const tick=async()=>{
+    if(!testing)return;
+    draw();stats();
+    const el=(performance.now()-begin)/1000;
+    if(el>1.5&&st.n===0){log("센서 데이터가 오지 않습니다");await stopTest();return;}
+    if(el>=TEST_S){await stopTest();return;}
+    setTimeout(tick,100);
+  };
+  tick();
+};
+$("btCopy").onclick=async()=>{try{await navigator.clipboard.writeText(logs.join("\n"));$("btCopy").textContent="복사됨";setTimeout(()=>$("btCopy").textContent="로그 복사",1200);}catch(e){}};
+if("serial" in navigator)navigator.serial.addEventListener("disconnect",e=>{if(port&&e.target===port){log("USB 분리");closePort();}});
+</script>
+</body>
+</html>
