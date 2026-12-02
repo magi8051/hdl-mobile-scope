@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#24282d">
-<meta name="app-version" content="0.1.2"><meta name="app-name" content="HapTune_Scope_Mobile"><meta name="app-channel" content="TEST">
+<meta name="app-version" content="0.2.0"><meta name="app-name" content="HapTune_Scope_Mobile"><meta name="app-channel" content="TEST">
 <link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
-<title>HapTune Scope Mobile v0.1.2 [테스트] · Haptic Design Lab</title>
+<title>HapTune Scope Mobile v0.2.0 [테스트] · Haptic Design Lab</title>
 <style>
 :root{
   /* HapTune Studio 의 계측기 테마 — 흑연색 하우징 · 앞판 · 녹색빛 검정 화면 · 스코프 채널 색 (X 노랑 · Y 하늘 · Z 자홍) */
@@ -44,7 +44,13 @@ button{font:inherit;border:0;border-radius:8px;background:var(--acc);color:#0412
 .met span{font-size:11px;color:var(--dim)}
 .msg{font-size:13px;margin-top:8px;color:var(--warn);min-height:0}
 .msg:empty{display:none}
-.thumbs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.thumbs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.th{flex:0 0 calc((100% - 24px)/5);min-width:62px}
+.acts{display:flex;gap:6px;margin-top:8px}
+.acts button{flex:1;background:var(--plate);border:1px solid var(--line);color:var(--tx);font-size:13px;font-weight:500;padding:9px 4px;border-radius:6px}
+.acts button:disabled{color:#66727f}
+.saveinfo{font-size:11px;color:var(--dim);margin-top:6px;word-break:break-all}
+.th .sv{color:var(--ok)}
 .th{background:var(--scr);border:1px solid #0c0f11;border-radius:6px;padding:3px;text-align:center;font-size:10px;color:var(--dim)}
 .th.sel{border-color:var(--acc);color:var(--tx)}
 .th canvas{width:100%;height:34px;display:block}
@@ -83,12 +89,15 @@ pre{margin:6px 0 0;font:11px/1.4 var(--mono);color:var(--dim);white-space:pre-wr
     <div class="met"><b id="mHz">—</b><span>Freq (Hz)</span></div>
     <div class="met"><b id="mSt">—</b><span>Settling −20 dB (ms)</span></div>
   </div>
+  <div class="acts"><button id="bCsv" disabled>Save CSV</button><button id="bPng" disabled>PNG</button><button id="bShare" disabled>Share</button></div>
+  <div class="saveinfo" id="saveInfo"></div>
   <div class="msg" id="msg"></div>
 </div>
 
 <div class="chips">
   <button class="chip" id="cWin"></button>
   <button class="chip" id="cOv">Overlay</button>
+  <button class="chip" id="cSave" title="Auto: 캡처마다 CSV 자동 저장 · Manual: 버튼으로 저장"></button>
   <button class="chip" id="cLvl" title="바탕 잡음을 다시 재고 대기">Re-arm</button>
   <button class="chip" id="cClr">Clear</button>
 </div>
@@ -100,6 +109,9 @@ pre{margin:6px 0 0;font:11px/1.4 var(--mono);color:var(--dim);white-space:pre-wr
     <div class="row"><span>Trigger level</span><span><select id="sLvMode"><option value="auto">Auto (잡음 × 6)</option><option value="man">Manual</option></select> <input id="sLv" type="number" step="0.01" min="0.01" max="16" inputmode="decimal"> g</span></div>
     <div class="row"><span>Trigger / 주축</span><select id="sAx"><option value="auto">Auto</option><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select></div>
     <div class="row"><span>현재 레벨 · 범위</span><span id="vLvl">—</span></div>
+    <div class="row"><span>저장 방식</span><select id="sSave"><option value="manual">Manual (버튼으로 저장)</option><option value="auto">Auto (캡처마다 CSV)</option></select></div>
+    <div class="row"><span>저장 위치</span><span id="vDir">—</span></div>
+    <div class="row"><span></span><span><button class="small" id="bDir">폴더 선택</button> <button class="small" id="bDirOff">Download 로</button></span></div>
   </details>
 </div>
 <div class="card">
@@ -120,7 +132,7 @@ pre{margin:6px 0 0;font:11px/1.4 var(--mono);color:var(--dim);white-space:pre-wr
 
 <script id="core">
 /* ---------- protocol: HapTune Studio v0.52.3 과 같은 프레임 ---------- */
-const VERSION="0.1.2",CHANNEL="TEST",APP_NAME="HapTune Scope Mobile";
+const VERSION="0.2.0",CHANNEL="TEST",APP_NAME="HapTune Scope Mobile";
 const SOP=0xAE,BOARD=0x03;
 const CRC_TBL=(()=>{const t=new Uint16Array(256);for(let i=0;i<256;i++){let c=i<<8;for(let b=0;b<8;b++)c=(c&0x8000)?((c<<1)^0x1021)&0xFFFF:(c<<1)&0xFFFF;t[i]=c;}return t;})();
 function crc16(buf,start,end){let c=0xFFFF;for(let i=start;i<end;i++)c=((c<<8)&0xFFFF)^CRC_TBL[((c>>8)^buf[i])&0xFF];return c;}
@@ -228,10 +240,10 @@ function msg(t){$("msg").textContent=t||"";if(t)log(t);}
 function pill(t,c){const e=$("state");e.textContent=t;e.className="pill"+(c?" "+c:"");}
 
 /* ---------- 설정 (저장) ---------- */
-const CFG={win:100,ov:false,lvMode:"auto",lv:0.1,ax:"auto",conn:"auto"};
+const CFG={win:100,ov:false,lvMode:"auto",lv:0.1,ax:"auto",conn:"auto",save:"manual"};
 try{Object.assign(CFG,JSON.parse(localStorage.getItem("sms.cfg.v1")||"{}"));}catch(e){}
 const saveCfg=()=>{try{localStorage.setItem("sms.cfg.v1",JSON.stringify(CFG));}catch(e){}};
-function cfgUi(){$("cWin").textContent="Window "+CFG.win+" ms";$("cOv").classList.toggle("on",CFG.ov);$("sLvMode").value=CFG.lvMode;$("sLv").value=CFG.lv;$("sLv").disabled=CFG.lvMode!=="man";$("sAx").value=CFG.ax;$("sConn").value=CFG.conn;}
+function cfgUi(){$("cWin").textContent="Window "+CFG.win+" ms";$("cOv").classList.toggle("on",CFG.ov);$("sLvMode").value=CFG.lvMode;$("sLv").value=CFG.lv;$("sLv").disabled=CFG.lvMode!=="man";$("sAx").value=CFG.ax;$("sConn").value=CFG.conn;$("sSave").value=CFG.save;$("cSave").textContent="Save: "+(CFG.save==="auto"?"Auto":"Manual");$("cSave").classList.toggle("on",CFG.save==="auto");}
 cfgUi();
 
 /* ---------- 환경 ---------- */
@@ -325,7 +337,7 @@ function wakeOff(){try{if(wl)wl.release();}catch(e){}wl=null;}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&tr)wakeOn();});
 
 /* ---------- 스코프 ---------- */
-const FS=ACC_FS,PRE_MS=10,HOLD_MS=200,NOISE_SKIP=Math.round(0.2*FS),NOISE_N=Math.round(0.5*FS),LV_MIN=0.05,LV_K=6,QUIET_N=30,KEEP=5;
+const FS=ACC_FS,PRE_MS=10,HOLD_MS=200,NOISE_SKIP=Math.round(0.2*FS),NOISE_N=Math.round(0.5*FS),LV_MIN=0.05,LV_K=6,QUIET_N=30,KEEP=20;
 const RB={cap:1<<15,x:null,y:null,z:null,total:0};
 function rbInit(){RB.x=new Float32Array(RB.cap);RB.y=new Float32Array(RB.cap);RB.z=new Float32Array(RB.cap);RB.total=0;}
 function rbRange(a,n){const o={x:new Float32Array(n),y:new Float32Array(n),z:new Float32Array(n)},m=RB.cap-1;for(let i=0;i<n;i++){const j=(a+i)&m;o.x[i]=RB.x[j];o.y[i]=RB.y[j];o.z[i]=RB.z[j];}return o;}
@@ -391,14 +403,15 @@ function finish(){
     drop("버림 — ±16 g 에서도 포화했습니다");return;}
   const w=rbRange(start,W),a=analyze(w,pre,FS,CFG.ax==="auto"?null:CFG.ax);
   const s={id:++seq,t:Date.now(),win:CFG.win,range:SC.range,level:SC.level,n:W,cross:pre,raw:w,ax:a.ax,d:a.d,pp:a.pp,pk:a.pk,thr:a.thr,settleMs:a.settleMs,warn:a.warn,freq:a.freq};
-  shots.push(s);while(shots.length>KEEP)shots.shift();cur=s;SC.caps++;
+  shots.push(s);while(shots.length>KEEP)dbDel(shots.shift().id);cur=s;SC.caps++;dbPut(s);
+  if(CFG.save==="auto")saveCsv(s,true);
   log("#"+s.id+" "+s.ax.toUpperCase()+" p-p "+s.pp.toFixed(3)+" g · "+s.freq.toFixed(0)+" Hz · settle "+(s.warn?"≥":"")+s.settleMs.toFixed(1)+" ms");
   msg(s.warn?"창 끝까지 −20 dB 기준을 넘습니다 — Window 를 200 ms 로 늘리세요":"");
   stateUi();thumbs();showShot();
 }
 function drop(why){SC.drops++;msg(why);stateUi();}
 function showShot(){
-  const s=cur;
+  const s=cur;for(const id of ["bCsv","bPng","bShare"])$(id).disabled=!s;
   if(!s){set("mPp","—");set("mHz","—");set("mSt","—");set("wTitle","파형");set("wInfo","");dirty=true;return;}
   set("mPp",s.pp.toFixed(s.pp<10?2:1));set("mHz",s.freq?s.freq.toFixed(0):"—");set("mSt",(s.warn?"≥":"")+s.settleMs.toFixed(1),s.warn?"warn":"");
   set("wTitle","#"+s.id+" · "+s.ax.toUpperCase()+"축 · peak "+s.pk.toFixed(2)+" g");set("wInfo",new Date(s.t).toTimeString().slice(0,8)+" · ±"+RNG_G[s.range]+" g");dirty=true;
@@ -438,8 +451,8 @@ function draw(){
 }
 function thumbs(){
   const box=$("thumbs");box.innerHTML="";
-  for(let k=0;k<KEEP;k++){const s=shots[shots.length-1-k],el=document.createElement("div");el.className="th"+(s&&s===cur?" sel":"");
-    if(s){const c=document.createElement("canvas");el.appendChild(c);const t=document.createElement("div");t.textContent="#"+s.id+" · "+s.pp.toFixed(2)+" g";el.appendChild(t);
+  for(let k=0;k<Math.max(5,shots.length);k++){const s=shots[shots.length-1-k],el=document.createElement("div");el.className="th"+(s&&s===cur?" sel":"");
+    if(s){const c=document.createElement("canvas");el.appendChild(c);const t=document.createElement("div");t.innerHTML=(s.saved?'<span class="sv">✓</span> ':"")+"#"+s.id+" · "+s.pp.toFixed(2)+" g";el.appendChild(t);
       el.onclick=()=>{cur=s;thumbs();showShot();};box.appendChild(el);
       const {g,w,h}=prep(c,34);g.strokeStyle=AXC[s.ax];g.globalAlpha=s===cur?1:.55;g.lineWidth=1;g.beginPath();const st=Math.max(1,Math.floor(s.n/120));
       for(let i=0;i<s.n;i+=st){const x=i/(s.n-1)*w,y=h/2-s.d[i]/(s.pk*1.1||1)*(h/2);i?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();
@@ -457,17 +470,111 @@ function tick(){
 }
 requestAnimationFrame(tick);
 window.addEventListener("resize",()=>{dirty=true;thumbs();});
+/* ---------- 내부 기록 (IndexedDB) · 저장 ----------
+ * 내부 기록: 최근 KEEP 샷의 원시 3축 — 새로고침해도 남는다. 지정 폴더 핸들도 여기에 둔다.
+ * 저장 위치: 지정 폴더(File System Access, 폴더를 한 번 고르면 그 안에 바로 쓴다) → 없거나 권한이 없으면 브라우저 다운로드(Download 폴더). */
+let db=null,dir=null;
+const idb=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});
+async function dbOpen(){try{const r=indexedDB.open("hsm.v1",1);r.onupgradeneeded=()=>{r.result.createObjectStore("shots",{keyPath:"id"});r.result.createObjectStore("kv");};db=await idb(r);}catch(e){db=null;log("내부 기록을 쓸 수 없습니다: "+e.message);}}
+const stor=(n,m)=>db.transaction(n,m||"readonly").objectStore(n);
+function dbPut(s){if(!db)return;try{stor("shots","readwrite").put({id:s.id,t:s.t,win:s.win,range:s.range,level:s.level,n:s.n,cross:s.cross,ax:s.ax,saved:s.saved||"",raw:s.raw});}catch(e){}}
+function dbDel(id){if(!db)return;try{stor("shots","readwrite").delete(id);}catch(e){}}
+function dbClear(){if(!db)return;try{stor("shots","readwrite").clear();}catch(e){}}
+async function dbLoad(){
+  await dbOpen();if(!db)return;
+  try{const all=(await idb(stor("shots").getAll())).sort((a,b)=>a.id-b.id);
+    for(const r of all.slice(-KEEP)){const a=analyze(r.raw,r.cross,FS,r.ax);shots.push(Object.assign({},r,{d:a.d,pp:a.pp,pk:a.pk,thr:a.thr,settleMs:a.settleMs,warn:a.warn,freq:a.freq}));}
+    for(const r of all.slice(0,-KEEP))dbDel(r.id);
+    if(all.length){seq=all[all.length-1].id;cur=shots[shots.length-1];thumbs();showShot();log("내부 기록에서 "+shots.length+"샷 복원");}
+  }catch(e){log("내부 기록 읽기 실패: "+e.message);}
+  try{dir=(await idb(stor("kv").get("dir")))||null;}catch(e){dir=null;}
+  dirUi();
+}
+const HAS_FSA="showDirectoryPicker" in window;
+let dirState="";                                  /* granted / prompt / denied — 지정 폴더의 쓰기 권한 */
+async function dirPerm(ask){
+  if(!dir)return false;
+  try{let st=await dir.queryPermission({mode:"readwrite"});if(st!=="granted"&&ask)st=await dir.requestPermission({mode:"readwrite"});dirState=st;}catch(e){dirState="denied";}
+  dirUi();return dirState==="granted";
+}
+function dirUi(){
+  const where=dir?(dir.name+" (지정 폴더"+(dirState&&dirState!=="granted"?" · 권한 필요":"")+")"):"Download (브라우저 다운로드 폴더)";
+  set("vDir",where,dir&&dirState&&dirState!=="granted"?"warn":"");$("bDir").disabled=!HAS_FSA;$("bDirOff").disabled=!dir;
+  $("saveInfo").textContent="저장: "+(CFG.save==="auto"?"Auto":"Manual")+" → "+where+(lastSaved?" · 최근 "+lastSaved:"");
+}
+let lastSaved="";
+$("bDir").onclick=async()=>{
+  try{dir=await window.showDirectoryPicker({mode:"readwrite",id:"haptune-scope"});dirState="granted";
+    try{stor("kv","readwrite").put(dir,"dir");}catch(e){log("폴더 기억 실패(이번 세션만 유지): "+e.message);}
+    log("저장 폴더: "+dir.name);msg("");}
+  catch(e){if(e.name!=="AbortError")msg("폴더를 열 수 없습니다: "+e.message);}
+  dirUi();
+};
+$("bDirOff").onclick=()=>{dir=null;dirState="";try{stor("kv","readwrite").delete("dir");}catch(e){}log("저장 위치: Download");dirUi();};
+function dl(name,blob){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);}
+/* 지정 폴더에 쓰고, 안 되면 다운로드로 떨어진다. ask = 사용자 조작 중(권한 창을 띄울 수 있다) */
+async function writeOut(name,blob,ask){
+  if(dir&&await dirPerm(ask)){
+    try{const fh=await dir.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(blob);await w.close();return dir.name+"/"+name;}
+    catch(e){log("폴더에 쓰기 실패 → Download: "+e.message);}
+  }else if(dir&&!ask)msg("지정 폴더 권한이 필요해 Download 로 저장했습니다 — [설정] 의 폴더 선택 또는 Save CSV 를 한 번 누르면 다시 허용됩니다");
+  dl(name,blob);return "Download/"+name;
+}
+const p2=v=>String(v).padStart(2,"0");
+function baseName(s){const d=new Date(s.t);
+  return "HapTuneScope_"+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+"_"+p2(d.getHours())+p2(d.getMinutes())+p2(d.getSeconds())+"_S"+p2(s.id)+"_"+s.ax.toUpperCase()+"_"+s.pp.toFixed(2)+"g_"+s.freq.toFixed(0)+"Hz";}
+/* PC HapTune 스코프의 CSV 와 같은 꼴: '#' 머리말 + shot,t_ms,x_g,y_g,z_g (진동 복사의 [파일 열기] 로 읽는다) */
+function toCsv(s){
+  const L=["# "+APP_NAME+" "+VERSION+" sensor scope","# mode=pc","# range_g="+RNG_G[s.range],"# sample_rate_hz="+FS.toFixed(3),
+    "# trig_src=vector","# trig_slope=rising","# trig_level_g="+s.level,"# pre_trigger_pct="+(100*s.cross/s.n).toFixed(1),
+    "# cursor1_ms=0.000","# cursor2_ms="+s.settleMs.toFixed(3),"# settle_dt_ms="+s.settleMs.toFixed(3),
+    "# main_axis="+s.ax.toUpperCase(),"# pp_g="+s.pp.toFixed(4),"# peak_g="+s.pk.toFixed(4),"# freq_hz="+s.freq.toFixed(1),"# settle_db=-"+SETTLE_DB+(s.warn?" (window too short)":""),
+    "# shots=1","# time="+new Date(s.t).toISOString(),"shot,t_ms,x_g,y_g,z_g"];
+  for(let i=0;i<s.n;i++)L.push(s.id+","+((i-s.cross)/FS*1000).toFixed(3)+","+s.raw.x[i].toFixed(5)+","+s.raw.y[i].toFixed(5)+","+s.raw.z[i].toFixed(5));
+  return L.join("\n")+"\n";
+}
+const csvBlob=s=>new Blob([toCsv(s)],{type:"text/csv"});
+async function saveCsv(s,auto){
+  const where=await writeOut(baseName(s)+".csv",csvBlob(s),!auto);
+  s.saved="csv";dbPut(s);lastSaved=where;log((auto?"자동 저장: ":"저장: ")+where);thumbs();dirUi();return where;
+}
+function pngBlob(s){
+  draw();const c=$("cv"),k=c.width/(c.clientWidth||c.width),t=document.createElement("canvas"),HD=64*k,FT=92*k,PAD=12*k;
+  t.width=c.width+2*PAD;t.height=HD+c.height+FT+PAD;const g=t.getContext("2d");
+  g.fillStyle="#2f343b";g.fillRect(0,0,t.width,t.height);g.textBaseline="alphabetic";
+  const F=(px,w)=>(w||600)+" "+Math.round(px*k)+'px Bahnschrift,"Roboto Condensed","Arial Narrow",sans-serif';
+  g.fillStyle="#f2d33a";g.font=F(10);g.fillText("HAPTIC DESIGN LAB",PAD,18*k);
+  g.fillStyle="#f1f3f5";g.font=F(17);g.fillText(APP_NAME,PAD,38*k);
+  g.fillStyle="#8e98a3";g.font=F(12,500);g.fillText("#"+s.id+" · "+s.ax.toUpperCase()+" axis · peak "+s.pk.toFixed(2)+" g · ±"+RNG_G[s.range]+" g · "+new Date(s.t).toLocaleString("sv-SE"),PAD,56*k);
+  g.fillStyle="#061009";g.fillRect(PAD,HD,c.width,c.height);g.drawImage(c,PAD,HD);
+  const mets=[[s.pp.toFixed(2),"p-p (g)"],[s.freq?s.freq.toFixed(0):"—","Freq (Hz)"],[(s.warn?"≥":"")+s.settleMs.toFixed(1),"Settling −"+SETTLE_DB+" dB (ms)"]],cw=c.width/3;
+  g.textAlign="center";mets.forEach((m,i)=>{const x=PAD+cw*(i+.5),y=HD+c.height;g.fillStyle="#cfeedd";g.font=F(26);g.fillText(m[0],x,y+46*k);g.fillStyle="#8e98a3";g.font=F(11,500);g.fillText(m[1],x,y+68*k);});
+  return new Promise(res=>t.toBlob(res,"image/png"));
+}
+$("bCsv").onclick=async()=>{if(cur){const w=await saveCsv(cur,false);msg("");$("saveInfo").textContent="저장됨 → "+w;}};
+$("bPng").onclick=async()=>{if(!cur)return;const w=await writeOut(baseName(cur)+".png",await pngBlob(cur),true);lastSaved=w;log("저장: "+w);$("saveInfo").textContent="저장됨 → "+w;};
+$("bShare").onclick=async()=>{
+  if(!cur)return;const n=baseName(cur),files=[new File([csvBlob(cur)],n+".csv",{type:"text/csv"}),new File([await pngBlob(cur)],n+".png",{type:"image/png"})];
+  try{if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files,title:n});log("공유: "+n);}
+    else if(navigator.canShare&&navigator.canShare({files:[files[1]]})){await navigator.share({files:[files[1]],title:n});log("공유(PNG 만): "+n);}
+    else msg("이 브라우저는 파일 공유를 지원하지 않습니다 — Save CSV / PNG 를 쓰세요");}
+  catch(e){if(e.name!=="AbortError")msg("공유 실패: "+e.message);}
+};
+const setSave=v=>{CFG.save=v;saveCfg();cfgUi();dirUi();log("저장 방식: "+v);};
+$("cSave").onclick=()=>{setSave(CFG.save==="auto"?"manual":"auto");if(CFG.save==="auto"&&dir)dirPerm(true);};
+$("sSave").onchange=()=>setSave($("sSave").value);
+dbLoad();
 /* ---------- 조작 ---------- */
 $("cWin").onclick=()=>{CFG.win=CFG.win===100?200:100;saveCfg();cfgUi();};
 $("cOv").onclick=()=>{CFG.ov=!CFG.ov;saveCfg();cfgUi();dirty=true;};
 $("cLvl").onclick=()=>{if(SC.state!=="off"){msg("");toNoise();}};
-$("cClr").onclick=()=>{shots.length=0;cur=null;msg("");thumbs();showShot();};
+$("cClr").onclick=()=>{shots.length=0;cur=null;msg("");dbClear();thumbs();showShot();};      /* 화면 · 내부 기록만 지운다. 저장한 파일은 그대로다 */
 $("sLvMode").onchange=()=>{CFG.lvMode=$("sLvMode").value;saveCfg();cfgUi();if(SC.state!=="off")toNoise();};
 $("sLv").onchange=()=>{CFG.lv=Math.min(16,Math.max(0.01,+$("sLv").value||0.1));saveCfg();cfgUi();if(SC.state!=="off"&&CFG.lvMode==="man"){SC.level=CFG.lv;stateUi();}};
 $("sAx").onchange=()=>{CFG.ax=$("sAx").value;saveCfg();};
 $("sConn").onchange=()=>{CFG.conn=$("sConn").value;saveCfg();log("연결 방식 → "+envUi()+" (다음 연결부터)");};
 $("btCopy").onclick=async()=>{try{await navigator.clipboard.writeText(logs.join("\n"));$("btCopy").textContent="복사됨";setTimeout(()=>$("btCopy").textContent="로그 복사",1200);}catch(e){}};
-window.__sms={SC,shots,CFG,get cur(){return cur;}};
+window.__sms={SC,shots,CFG,get cur(){return cur;},get dir(){return dir;}};
 </script>
 </body>
 </html>
