@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#24282d">
-<meta name="app-version" content="0.3.0"><meta name="app-name" content="HapTune_Scope_Mobile"><meta name="app-channel" content="TEST">
+<meta name="app-version" content="0.3.1"><meta name="app-name" content="HapTune_Scope_Mobile"><meta name="app-channel" content="TEST">
 <link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
-<title>HapTune Scope Mobile v0.3.0 [테스트] · Haptic Design Lab</title>
+<title>HapTune Scope Mobile v0.3.1 [테스트] · Haptic Design Lab</title>
 <style>
 :root{
   /* HapTune Studio 의 계측기 테마 — 흑연색 하우징 · 앞판 · 녹색빛 검정 화면 · 스코프 채널 색 (X 노랑 · Y 하늘 · Z 자홍) */
@@ -90,6 +90,8 @@ pre{margin:6px 0 0;font:11px/1.4 var(--mono);color:var(--dim);white-space:pre-wr
     <div class="met"><b id="mHz">—</b><span>Freq (Hz)</span></div>
     <div class="met"><b id="mSt">—</b><span>Settling −20 dB (ms)</span></div>
   </div>
+  <div class="row" style="margin-top:8px;padding:0"><span>File title</span><input id="iTitle" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="HapTuneScope" style="flex:1;min-width:0"></div>
+  <div class="saveinfo" id="nameInfo"></div>
   <div class="acts"><button id="bCsv" disabled>Save CSV</button><button id="bPng" disabled>PNG</button><button id="bShare" disabled>Share</button></div>
   <div class="saveinfo" id="saveInfo"></div>
   <div class="msg" id="msg"></div>
@@ -133,7 +135,7 @@ pre{margin:6px 0 0;font:11px/1.4 var(--mono);color:var(--dim);white-space:pre-wr
 
 <script id="core">
 /* ---------- protocol: HapTune Studio v0.52.3 과 같은 프레임 ---------- */
-const VERSION="0.3.0",CHANNEL="TEST",APP_NAME="HapTune Scope Mobile";
+const VERSION="0.3.1",CHANNEL="TEST",APP_NAME="HapTune Scope Mobile";
 const SOP=0xAE,BOARD=0x03;
 const CRC_TBL=(()=>{const t=new Uint16Array(256);for(let i=0;i<256;i++){let c=i<<8;for(let b=0;b<8;b++)c=(c&0x8000)?((c<<1)^0x1021)&0xFFFF:(c<<1)&0xFFFF;t[i]=c;}return t;})();
 function crc16(buf,start,end){let c=0xFFFF;for(let i=start;i<end;i++)c=((c<<8)&0xFFFF)^CRC_TBL[((c>>8)^buf[i])&0xFF];return c;}
@@ -241,10 +243,10 @@ function msg(t){$("msg").textContent=t||"";if(t)log(t);}
 function pill(t,c){const e=$("state");e.textContent=t;e.className="pill"+(c?" "+c:"");}
 
 /* ---------- 설정 (저장) ---------- */
-const CFG={win:100,ov:false,lvMode:"auto",lv:0.1,ax:"auto",conn:"auto",save:"manual"};
+const CFG={win:100,ov:false,lvMode:"auto",lv:0.1,ax:"auto",conn:"auto",save:"manual",title:""};
 try{Object.assign(CFG,JSON.parse(localStorage.getItem("sms.cfg.v1")||"{}"));}catch(e){}
 const saveCfg=()=>{try{localStorage.setItem("sms.cfg.v1",JSON.stringify(CFG));}catch(e){}};
-function cfgUi(){$("cWin").textContent="Window "+CFG.win+" ms";$("cOv").classList.toggle("on",CFG.ov);$("sLvMode").value=CFG.lvMode;$("sLv").value=CFG.lv;$("sLv").disabled=CFG.lvMode!=="man";$("sAx").value=CFG.ax;$("sConn").value=CFG.conn;$("sSave").value=CFG.save;$("cSave").textContent="Save: "+(CFG.save==="auto"?"Auto":"Manual");$("cSave").classList.toggle("on",CFG.save==="auto");}
+function cfgUi(){$("cWin").textContent="Window "+CFG.win+" ms";$("cOv").classList.toggle("on",CFG.ov);$("sLvMode").value=CFG.lvMode;$("sLv").value=CFG.lv;$("sLv").disabled=CFG.lvMode!=="man";$("sAx").value=CFG.ax;$("sConn").value=CFG.conn;$("sSave").value=CFG.save;$("cSave").textContent="Save: "+(CFG.save==="auto"?"Auto":"Manual");$("cSave").classList.toggle("on",CFG.save==="auto");if(document.activeElement!==$("iTitle"))$("iTitle").value=CFG.title||"";}
 cfgUi();
 
 /* ---------- 환경 ---------- */
@@ -359,7 +361,7 @@ function wakeOff(){try{if(wl)wl.release();}catch(e){}wl=null;}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&tr)wakeOn();});
 
 /* ---------- 스코프 ---------- */
-const FS=ACC_FS,PRE_MS=10,HOLD_MS=200,NOISE_SKIP=Math.round(0.2*FS),NOISE_N=Math.round(0.5*FS),LV_MIN=0.05,LV_K=6,QUIET_N=30,KEEP=20;
+const FS=ACC_FS,PRE_MS=10,HOLD_MS=200,NOISE_SKIP=Math.round(0.2*FS),NOISE_N=Math.round(0.5*FS),LV_MIN=0.05,LV_K=6,QUIET_N=30,KEEP=10;
 const RB={cap:1<<15,x:null,y:null,z:null,total:0};
 function rbInit(){RB.x=new Float32Array(RB.cap);RB.y=new Float32Array(RB.cap);RB.z=new Float32Array(RB.cap);RB.total=0;}
 function rbRange(a,n){const o={x:new Float32Array(n),y:new Float32Array(n),z:new Float32Array(n)},m=RB.cap-1;for(let i=0;i<n;i++){const j=(a+i)&m;o.x[i]=RB.x[j];o.y[i]=RB.y[j];o.z[i]=RB.z[j];}return o;}
@@ -434,16 +436,16 @@ function finish(){
     if(SC.range<3){drop("포화 — 범위를 ±16 g 로 바꿨습니다. 다시 클릭하세요");setRange(3);return;}
     drop("버림 — ±16 g 에서도 포화했습니다");return;}
   const w=rbRange(start,W),a=analyze(w,pre,FS,CFG.ax==="auto"?null:CFG.ax);
-  const s={id:++seq,t:Date.now(),lead,win:CFG.win,range:SC.range,level:SC.level,n:W,cross:pre,raw:w,ax:a.ax,d:a.d,pp:a.pp,pk:a.pk,thr:a.thr,settleMs:a.settleMs,warn:a.warn,freq:a.freq};
+  const s={id:++seq,t:Date.now(),title:fileTitle(),lead,win:CFG.win,range:SC.range,level:SC.level,n:W,cross:pre,raw:w,ax:a.ax,d:a.d,pp:a.pp,pk:a.pk,thr:a.thr,settleMs:a.settleMs,warn:a.warn,freq:a.freq};
   shots.push(s);while(shots.length>KEEP)dbDel(shots.shift().id);cur=s;SC.caps++;dbPut(s);
   if(CFG.save==="auto")saveCsv(s,true);
   log("#"+s.id+(lead?" (트리거가 시작보다 "+(lead/FS*1000).toFixed(1)+" ms 늦음)":"")+" "+s.ax.toUpperCase()+" p-p "+s.pp.toFixed(3)+" g · "+s.freq.toFixed(0)+" Hz · settle "+(s.warn?"≥":"")+s.settleMs.toFixed(1)+" ms");
   msg(s.warn?"창 끝까지 −20 dB 기준을 넘습니다 — Window 를 200 ms 로 늘리세요":"");
-  stateUi();thumbs();showShot();
+  stateUi();thumbs();$("thumbs").scrollLeft=0;showShot();
 }
 function drop(why){SC.drops++;msg(why);stateUi();}
 function showShot(){
-  const s=cur;for(const id of ["bCsv","bPng","bShare"])$(id).disabled=!s;
+  const s=cur;for(const id of ["bCsv","bPng","bShare"])$(id).disabled=!s;nameUi();
   if(!s){set("mPp","—");set("mHz","—");set("mSt","—");set("wTitle","파형");set("wInfo","");dirty=true;return;}
   set("mPp",s.pp.toFixed(s.pp<10?2:1));set("mHz",s.freq?s.freq.toFixed(0):"—");set("mSt",(s.warn?"≥":"")+s.settleMs.toFixed(1),s.warn?"warn":"");
   set("wTitle","#"+s.id+" · "+s.ax.toUpperCase()+"축 · peak "+s.pk.toFixed(2)+" g");set("wInfo",new Date(s.t).toTimeString().slice(0,8)+" · ±"+RNG_G[s.range]+" g");dirty=true;
@@ -534,7 +536,7 @@ function draw(){
   c.addEventListener("pointerup",up);c.addEventListener("pointercancel",up);
 })();
 function thumbs(){
-  const box=$("thumbs");box.innerHTML="";
+  const box=$("thumbs"),keepX=box.scrollLeft;box.innerHTML="";      /* 다시 그려도 넘겨 둔 위치를 지킨다 — 예전 샷을 고르면 줄이 맨 앞으로 돌아가던 버그 (v0.3.1) */
   for(let k=0;k<Math.max(5,shots.length);k++){const s=shots[shots.length-1-k],el=document.createElement("div");el.className="th"+(s&&s===cur?" sel":"");
     if(s){const c=document.createElement("canvas");el.appendChild(c);const t=document.createElement("div");t.innerHTML=(s.saved?'<span class="sv">✓</span> ':"")+"#"+s.id+" · "+s.pp.toFixed(2)+" g";el.appendChild(t);
       el.onclick=()=>{cur=s;thumbs();showShot();};box.appendChild(el);
@@ -542,6 +544,7 @@ function thumbs(){
       for(let i=0;i<s.n;i+=st){const x=i/(s.n-1)*w,y=h/2-s.d[i]/(s.pk*1.1||1)*(h/2);i?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();
     }else{el.innerHTML='<div style="height:34px"></div><div>—</div>';box.appendChild(el);}
   }
+  box.scrollLeft=keepX;
 }
 thumbs();
 function tick(){
@@ -561,7 +564,7 @@ let db=null,dir=null;
 const idb=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});
 async function dbOpen(){try{const r=indexedDB.open("hsm.v1",1);r.onupgradeneeded=()=>{r.result.createObjectStore("shots",{keyPath:"id"});r.result.createObjectStore("kv");};db=await idb(r);}catch(e){db=null;log("내부 기록을 쓸 수 없습니다: "+e.message);}}
 const stor=(n,m)=>db.transaction(n,m||"readonly").objectStore(n);
-function dbPut(s){if(!db)return;try{stor("shots","readwrite").put({id:s.id,t:s.t,win:s.win,range:s.range,level:s.level,n:s.n,cross:s.cross,ax:s.ax,saved:s.saved||"",raw:s.raw});}catch(e){}}
+function dbPut(s){if(!db)return;try{stor("shots","readwrite").put({id:s.id,t:s.t,title:s.title||"",lead:s.lead||0,win:s.win,range:s.range,level:s.level,n:s.n,cross:s.cross,ax:s.ax,saved:s.saved||"",raw:s.raw});}catch(e){}}
 function dbDel(id){if(!db)return;try{stor("shots","readwrite").delete(id);}catch(e){}}
 function dbClear(){if(!db)return;try{stor("shots","readwrite").clear();}catch(e){}}
 async function dbLoad(){
@@ -605,15 +608,23 @@ async function writeOut(name,blob,ask){
   dl(name,blob);return "Download/"+name;
 }
 const p2=v=>String(v).padStart(2,"0");
+/* 파일 제목: 사용자가 적은 말이 파일명 맨 앞에 온다. 샷은 캡처할 때의 제목을 기억한다 — 제목을 바꾼 뒤 예전 샷을 저장해도 그때의 제목으로 나간다 */
+const DEF_TITLE="HapTuneScope";
+const cleanTitle=v=>String(v||"").replace(/[\\/:*?"<>|\u0000-\u001f]+/g,"_").replace(/\s+/g,"_").replace(/^[._]+|[._]+$/g,"").slice(0,40);
+const fileTitle=()=>cleanTitle(CFG.title)||DEF_TITLE;
+function nameUi(){
+  $("nameInfo").textContent=cur?"파일명: "+baseName(cur)+".csv":"다음 파일명: "+fileTitle()+"_날짜_시각_S"+p2(seq+1)+"_축_p-p_Hz.csv";}
+$("iTitle").addEventListener("input",()=>{CFG.title=$("iTitle").value;saveCfg();nameUi();});
+$("iTitle").addEventListener("change",()=>{CFG.title=cleanTitle($("iTitle").value);$("iTitle").value=CFG.title;saveCfg();nameUi();log("파일 제목: "+fileTitle());});
 function baseName(s){const d=new Date(s.t);
-  return "HapTuneScope_"+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+"_"+p2(d.getHours())+p2(d.getMinutes())+p2(d.getSeconds())+"_S"+p2(s.id)+"_"+s.ax.toUpperCase()+"_"+s.pp.toFixed(2)+"g_"+s.freq.toFixed(0)+"Hz";}
+  return (s.title||DEF_TITLE)+"_"+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+"_"+p2(d.getHours())+p2(d.getMinutes())+p2(d.getSeconds())+"_S"+p2(s.id)+"_"+s.ax.toUpperCase()+"_"+s.pp.toFixed(2)+"g_"+s.freq.toFixed(0)+"Hz";}
 /* PC HapTune 스코프의 CSV 와 같은 꼴: '#' 머리말 + shot,t_ms,x_g,y_g,z_g (진동 복사의 [파일 열기] 로 읽는다) */
 function toCsv(s){
   const L=["# "+APP_NAME+" "+VERSION+" sensor scope","# mode=pc","# range_g="+RNG_G[s.range],"# sample_rate_hz="+FS.toFixed(3),
     "# trig_src=vector","# trig_slope=rising","# trig_level_g="+s.level,"# pre_trigger_pct="+(100*s.cross/s.n).toFixed(1),
     "# cursor1_ms=0.000","# cursor2_ms="+s.settleMs.toFixed(3),"# settle_dt_ms="+s.settleMs.toFixed(3),
     "# main_axis="+s.ax.toUpperCase(),"# pp_g="+s.pp.toFixed(4),"# peak_g="+s.pk.toFixed(4),"# freq_hz="+s.freq.toFixed(1),"# settle_db=-"+SETTLE_DB+(s.warn?" (window too short)":""),
-    "# shots=1","# time="+new Date(s.t).toISOString(),"shot,t_ms,x_g,y_g,z_g"];
+    "# title="+(s.title||DEF_TITLE),"# shots=1","# time="+new Date(s.t).toISOString(),"shot,t_ms,x_g,y_g,z_g"];
   for(let i=0;i<s.n;i++)L.push(s.id+","+((i-s.cross)/FS*1000).toFixed(3)+","+s.raw.x[i].toFixed(5)+","+s.raw.y[i].toFixed(5)+","+s.raw.z[i].toFixed(5));
   return L.join("\n")+"\n";
 }
@@ -628,7 +639,7 @@ function pngBlob(s){
   g.fillStyle="#2f343b";g.fillRect(0,0,t.width,t.height);g.textBaseline="alphabetic";
   const F=(px,w)=>(w||600)+" "+Math.round(px*k)+'px Bahnschrift,"Roboto Condensed","Arial Narrow",sans-serif';
   g.fillStyle="#f2d33a";g.font=F(10);g.fillText("HAPTIC DESIGN LAB",PAD,18*k);
-  g.fillStyle="#f1f3f5";g.font=F(17);g.fillText(APP_NAME,PAD,38*k);
+  g.fillStyle="#f1f3f5";g.font=F(17);g.fillText(APP_NAME+(s.title&&s.title!==DEF_TITLE?"  ·  "+s.title:""),PAD,38*k);
   g.fillStyle="#8e98a3";g.font=F(12,500);g.fillText("#"+s.id+" · "+s.ax.toUpperCase()+" axis · peak "+s.pk.toFixed(2)+" g · ±"+RNG_G[s.range]+" g · "+new Date(s.t).toLocaleString("sv-SE"),PAD,56*k);
   g.fillStyle="#061009";g.fillRect(PAD,HD,c.width,c.height);g.drawImage(c,PAD,HD);
   const mets=[[s.pp.toFixed(2),"p-p (g)"],[s.freq?s.freq.toFixed(0):"—","Freq (Hz)"],[(s.warn?"≥":"")+s.settleMs.toFixed(1),"Settling −"+SETTLE_DB+" dB (ms)"]],cw=c.width/3;
